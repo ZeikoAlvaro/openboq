@@ -504,7 +504,7 @@
            </tr>`).join('') + '</tbody></table>';
       cc.innerHTML = filas + `
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-          <button class="btn sec" data-acc="driveGuardarProyecto">⬆ Este proyecto a mi Drive</button>
+          <button class="btn sec" data-acc="driveGuardarProyecto">⬆ Guardar este proyecto en mi Drive</button>
           <button class="btn sec" data-acc="driveGuardarBiblioteca">⬆ Respaldar mis bases y cambios</button>
         </div>`;
     }).catch(e => {
@@ -2462,8 +2462,6 @@
         : 'ninguna todavía'}</td></tr>
       <tr><td class="et">Último respaldo desde este equipo</td>
         <td>${ultResp ? fechaHora(ultResp) : 'nunca'}</td></tr>
-      <tr><td class="et">Aportes esperando salir</td>
-        <td>${enCola ? enCola + ' análisis en cola' : 'ninguno'}</td></tr>
       </tbody></table>`;
   }
 
@@ -4288,12 +4286,12 @@
         <p style="margin:0 0 2px"><b>${esc(u.email || '—')}</b></p>
         <p class="mini" style="margin:0 0 12px">Sesión iniciada en este navegador.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-          <button class="btn" data-acc="driveGuardarProyecto">⬆ Este proyecto a mi Drive</button>
+          <button class="btn" data-acc="driveGuardarProyecto">⬆ Guardar este proyecto en mi Drive</button>
           <button class="btn sec" data-acc="driveGuardarBiblioteca">⬆ Respaldar mis bases y cambios</button>
         </div>
         <h4 class="cta-t">En este equipo</h4>
         ${cuentaLocal()}
-        <h4 class="cta-t">En su Google Drive</h4>
+        <h4 class="cta-t">Proyectos guardados en su Cuenta de Google Drive</h4>
         <div id="ctaDrive"><p class="mini">Consultando…</p></div>`,
         [['Cerrar', null, 'sec'],
         /* Salir suelta también el Drive de ESTE equipo (no lo revoca en
@@ -4687,7 +4685,7 @@
     /* --- ayuda --- */
     acerca() {
       modal('Acerca de OpenBOQ',
-        '<p><b>OpenBOQ</b> — programa para presupuestos, cómputos métricos y cronograma de obra.</p>' +
+        '<p><b>OpenBOQ</b> — Software de presupuestos hecho para Bolivia, para Ingenieros Civiles, Arquitectos y otros profesionales del rubro de la construcción.</p>' +
         '<p>De código abierto y uso libre.</p>' +
         '<p class="mini" style="border-top:1px solid var(--linea);padding-top:8px">La conexión con el ' +
         'sitio y con todos los servicios viaja cifrada (HTTPS). El acceso a la información de cada ' +
