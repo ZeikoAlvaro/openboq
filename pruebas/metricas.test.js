@@ -1,14 +1,11 @@
-/* Métricas con Plausible (js/metricas.js).
+/* Métricas con Umami (js/metricas.js).
 
    Lo que no se negocia:
-   - sin SCRIPT, en localhost o en el escritorio no se carga nada ni se
+   - sin SCRIPT o WEBSITE_ID, en localhost o en el escritorio no se carga nada ni se
      llama a nadie: las pruebas y el servidor local no ensucian los números;
    - cada evento lleva la marca `cuenta` (si / no) e `interfaz`;
    - solo salen las acciones de la lista, nunca un identificador cualquiera;
-   - y que index.html y la CSP dejen pasar a plausible.io.
-
-   El archivo se evalúa en un contexto armado a mano, con SCRIPT reemplazado
-   para simular el sitio ya configurado.                                    */
+   - y que index.html y la CSP dejen pasar a cloud.umami.is.                  */
 const vm = require('vm');
 const fs = require('fs'), path = require('path');
 const dir = path.join(__dirname, '..');
@@ -17,43 +14,66 @@ const ok = (c, m) => console.log((c ? '  ✓ ' : '  ✗ ') + m) || (c ? 0 : erro
 
 const fuente = fs.readFileSync(path.join(dir, 'js/metricas.js'), 'utf8');
 
-function armar({ host = 'openboq.pages.dev', script = 'https://plausible.io/js/pa-PRUEBA.js',
+function armar({ host = 'openboq.pages.dev', script = 'https://cloud.umami.is/script.js',
+  websiteId = 'bc0b7702-7c2c-4766-a3e3-3f22f3853979',
   token = false, perfil = null, escritorio = false } = {}) {
   const agregados = [];
   const ls = new Map();
   if (perfil) ls.set('openboq_perfil', JSON.stringify(perfil));
   const win = {
     location: { hostname: host, protocol: 'https:', origin: 'https://' + host },
-    document: { createElement: () => ({}), head: { appendChild: s => agregados.push(s) } },
+    document: {
+      createElement: () => {
+        const el = {
+          setAttribute(k, v) { el[k] = v; }
+        };
+        return el;
+      },
+      head: { appendChild: s => agregados.push(s) }
+    },
     localStorage: { getItem: k => (ls.has(k) ? ls.get(k) : null) },
     NUBE: { hayToken: () => token }
   };
   if (escritorio) win.OPENBOQ_ESCRITORIO = {};
   win.window = win;
   const ctx = vm.createContext(win);
-  const src = fuente.replace("const SCRIPT = '';", `const SCRIPT = '${script}';`) +
-    '\nwindow.METRICAS = METRICAS;';
+  let src = fuente;
+  if (script !== 'https://cloud.umami.is/script.js') {
+    src = src.replace("const SCRIPT = 'https://cloud.umami.is/script.js';", `const SCRIPT = '${script}';`);
+  }
+  if (websiteId !== 'bc0b7702-7c2c-4766-a3e3-3f22f3853979') {
+    src = src.replace("const WEBSITE_ID = 'bc0b7702-7c2c-4766-a3e3-3f22f3853979';", `const WEBSITE_ID = '${websiteId}';`);
+  }
+  src += '\nwindow.METRICAS = METRICAS;';
   vm.runInContext(src, ctx);
-  /* lo que se encoló para Plausible, con las marcas resueltas como lo haría el script */
-  const enviados = () => (win.plausible && win.plausible.q || []).map(a => {
-    const props = win.plausible.o.customProperties();
-    return { nombre: a[0], opc: a[1], props };
+  /* lo que se encoló para Umami antes de que cargue el script */
+  const enviados = () => (win.__umamiQueue || []).map(a => {
+    if (a.tipo === 'evento') {
+      return { nombre: a.nombre, opc: null, props: a.props };
+    }
+    return {
+      nombre: 'pageview',
+      opc: { url: 'https://' + host + '/vista/' + a.v },
+      props: { cuenta: token ? 'si' : 'no', interfaz: perfil && perfil.modo ? perfil.modo : 'sin elegir' }
+    };
   });
   return { M: win.METRICAS, agregados, enviados, win };
 }
 
 console.log('== apagado donde no corresponde ==');
-for (const [txt, o] of [['SCRIPT vacío', { script: '' }], ['localhost', { host: 'localhost' }],
-  ['127.0.0.1', { host: '127.0.0.1' }], ['escritorio', { escritorio: true }]]) {
+for (const [txt, o] of [['SCRIPT vacío', { script: '' }], ['WEBSITE_ID vacío', { websiteId: '' }],
+  ['localhost', { host: 'localhost' }], ['127.0.0.1', { host: '127.0.0.1' }], ['escritorio', { escritorio: true }]]) {
   const a = armar(o);
   a.M.accion('nuevo'); a.M.vista('analisis');
-  ok(!a.M.activo() && !a.agregados.length && !a.win.plausible, txt + ': no carga el script ni encola nada');
+  ok(!a.M.activo() && !a.agregados.length && !a.win.__umamiQueue, txt + ': no carga el script ni encola nada');
 }
 
 console.log('== en el sitio publicado ==');
 const inv = armar();
-ok(inv.M.activo() && inv.agregados.length === 1 && inv.agregados[0].src.includes('plausible.io'),
-  'carga el script de Plausible una sola vez');
+ok(inv.M.activo() && inv.agregados.length === 1 && inv.agregados[0].src.includes('cloud.umami.is'),
+  'carga el script de Umami una sola vez');
+ok(inv.agregados[0]['data-website-id'] === 'bc0b7702-7c2c-4766-a3e3-3f22f3853979',
+  'lleva el website-id correcto');
 inv.M.accion('nuevo');
 inv.M.accion('exportarXlsSel');
 inv.M.accion('borrarTodo');          // no está en la lista
@@ -76,9 +96,14 @@ ok(Object.keys(p).sort().join() === 'cuenta,interfaz', 'no viaja ninguna otra ma
 console.log('== index.html ==');
 const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
 const csp = (html.match(/Content-Security-Policy" content="([^"]+)"/) || [])[1] || '';
-ok(/script-src[^;]*https:\/\/plausible\.io/.test(csp), 'la CSP deja cargar el script de plausible.io');
-ok(/connect-src[^;]*https:\/\/plausible\.io/.test(csp), 'la CSP deja mandar eventos a plausible.io');
+ok(/script-src[^;]*https:\/\/cloud\.umami\.is/.test(csp), 'la CSP deja cargar el script de cloud.umami.is');
+ok(/connect-src[^;]*https:\/\/cloud\.umami\.is/.test(csp), 'la CSP deja mandar eventos a cloud.umami.is');
+ok(/connect-src[^;]*https:\/\/gateway\.umami\.is/.test(csp), 'la CSP deja mandar eventos a gateway.umami.is');
 ok(html.indexOf('js/metricas.js') > html.indexOf('js/nube.js'), 'metricas.js va después de nube.js');
+
+console.log('== privacidad.html ==');
+const priv = fs.readFileSync(path.join(dir, 'privacidad.html'), 'utf8');
+ok(priv.includes('Umami Analytics'), 'la política de privacidad incluye la fila de Umami Analytics');
 
 console.log('\n' + (errores.length ? 'PROBLEMAS:\n - ' + errores.join('\n - ') : 'SIN ERRORES'));
 process.exit(errores.length ? 1 : 0);

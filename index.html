@@ -31,11 +31,11 @@
      ====================================================================== -->
 <meta http-equiv="Content-Security-Policy" content="
   default-src 'self';
-  script-src 'self' 'unsafe-inline' https://plausible.io;
+  script-src 'self' 'unsafe-inline' https://cloud.umami.is;
   style-src 'self' 'unsafe-inline';
   img-src 'self' data: blob:;
   font-src 'self' data:;
-  connect-src 'self' https://ejqcdkyyqekmoorrrady.supabase.co https://www.googleapis.com https://openboq-drive.alvaroedwin76.workers.dev https://plausible.io;
+  connect-src 'self' https://ejqcdkyyqekmoorrrady.supabase.co https://www.googleapis.com https://openboq-drive.alvaroedwin76.workers.dev https://cloud.umami.is https://gateway.umami.is https://api-gateway.umami.dev;
   object-src 'none';
   base-uri 'none';
   form-action 'self';
@@ -142,10 +142,10 @@
 
 <!-- ?v=N en cada archivo propio: sin eso el navegador puede seguir usando el
      .css o .js viejo de su caché. Al publicar, subir N acá y en sw.js. -->
-<link rel="stylesheet" href="css/estilo.css?v=99">
+<link rel="stylesheet" href="css/estilo.css?v=100">
 <!-- Capa v2: solo armazón y color, cargada después para pisar lo anterior.
      Los identificadores no cambian, así que ui.js sigue igual. -->
-<link rel="stylesheet" href="css/ui2.css?v=99">
+<link rel="stylesheet" href="css/ui2.css?v=100">
 </head>
 <body>
 
@@ -516,24 +516,24 @@
      opcional y siempre lo fue.                                              -->
 <!-- Tauri bridge — emula window.OPENBOQ_ESCRITORIO si está en Tauri. Carga ANTES de cualquier otro script. -->
 <script src="tauri-bridge.js" onerror="console.log('tauri-bridge.js: no en Tauri o error')"></script>
-<script src="js/cifrado.js?v=99" onerror="window.__sinCifrado=1"></script>
-<script src="data/catalogo.obq.js?v=99" onerror="window.__sinCifrado=1"></script>
-<script src="data/catalogo.js?v=99" onerror="window.__sinCatalogo=1"></script>
+<script src="js/cifrado.js?v=100" onerror="window.__sinCifrado=1"></script>
+<script src="data/catalogo.obq.js?v=100" onerror="window.__sinCifrado=1"></script>
+<script src="data/catalogo.js?v=100" onerror="window.__sinCatalogo=1"></script>
 <!-- Cuenta, respaldo de la biblioteca, aportes anónimos y reportes.
      nube-config.js lleva la dirección del servidor y la clave pública; si
      falta, la aplicación funciona igual, solo sin cuenta. -->
-<script src="js/nube-config.js?v=99" onerror="window.__sinNube=1"></script>
-<script src="js/nube.js?v=99"></script>
-<script src="js/drive.js?v=99"></script>
+<script src="js/nube-config.js?v=100" onerror="window.__sinNube=1"></script>
+<script src="js/nube.js?v=100"></script>
+<script src="js/drive.js?v=100"></script>
 <!-- Pone al día la Base de Datos con lo que cambió en el repositorio
      central desde que se generó el catálogo. Si no está o falla, la
      aplicación funciona igual con el catálogo que trae. -->
-<script src="js/sync.js?v=99" onerror="window.__sinSincro=1"></script>
-<script src="js/acceso.js?v=99"></script>
-<!-- Métricas de uso con Plausible (sin cookies), también de quien no inició
+<script src="js/sync.js?v=100" onerror="window.__sinSincro=1"></script>
+<script src="js/acceso.js?v=100"></script>
+<!-- Métricas de uso con Umami (sin cookies), también de quien no inició
      sesión. Va después de nube.js porque marca cada evento con cuenta si/no.
      Si falta o lo frena un bloqueador, la aplicación funciona igual. -->
-<script src="js/metricas.js?v=99" onerror="window.__sinMetricas=1"></script>
+<script src="js/metricas.js?v=100" onerror="window.__sinMetricas=1"></script>
 <script>
   /* ---------- arranque ----------
      El resto de la aplicación se carga DESPUÉS de que `window.OPENBOQ_DB`
@@ -549,7 +549,7 @@
   (function () {
     /* el mismo número que los ?v= de arriba: estuvo fijo en '62' desde la v2.6
        y motor.js, ui.js y los demás se pedían siempre con ?v=62 */
-    var V = '99';
+    var V = '100';
     var RESTO = ['js/motor.js', 'js/importador.js', 'js/exportador.js', 'js/xlsx.js',
                  'js/lector_excel.js', 'js/importar_excel.js', 'js/ayuda_mcp.js',
                  'js/reportes.js', 'js/directa.js', 'js/ui.js', 'js/ui2.js'];
