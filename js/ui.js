@@ -1366,11 +1366,34 @@
 
   /* ===================== VISTA BASE DE DATOS ===================== */
   let resBase = [];
+  /* «APORTES COMUNIDAD» lleva el tipo de proyecto en el prefijo del código
+     (EST-001). Los mismos prefijos están en herramientas/preparar_aportes.py. */
+  const TIPOS_APORTE = { EST: 'Estructuras y edificación', CAR: 'Carreteras y caminos', VIA: 'Vías urbanas y áreas verdes',
+    AGU: 'Agua y saneamiento', ELE: 'Electrificación', INS: 'Instalaciones eléctricas e iluminación',
+    CAN: 'Canchas y tinglados', MAN: 'Mantenimiento y refacción', OBR: 'Obras generales',
+    PUE: 'Puentes', RIE: 'Riego', GAS: 'Gas' };
+  const tipoAporte = a => (/^([A-Z]{3})-\d+$/.exec(a.cod || '') || [])[1];
+  /** Muestra el filtro solo en la base de aportes; devuelve el tipo elegido. */
+  function filtroTipo(base, todas) {
+    const s = $('#selTipoAporte'); if (!s) return '';
+    const va = !todas && base && /^APORTES COMUNIDAD/i.test(base.n);
+    s.hidden = !va;
+    if (!va) return '';
+    if (s.dataset.base !== String(base.id)) {
+      const n = {}; base.apus.forEach(a => { const t = tipoAporte(a); if (TIPOS_APORTE[t]) n[t] = (n[t] || 0) + 1; });
+      s.innerHTML = `<option value="">Todos los tipos de proyecto (${base.apus.length})</option>` + Object.keys(TIPOS_APORTE).filter(t => n[t])
+        .map(t => `<option value="${t}">${TIPOS_APORTE[t]} (${n[t]})</option>`).join('');
+      s.dataset.base = base.id;
+    }
+    return s.value;
+  }
   function buscarBase() {
     const txt = $('#buscaBase').value.trim();
     const todas = $('#chkTodasBases').checked;
     baseSelId = Number($('#selBaseFiltro').value) || 1;
-    resBase = M.buscarEnBase(baseSelId, txt, todas, 500);
+    const tipo = filtroTipo(M.BD.bases.find(b => b.id === baseSelId), todas);
+    resBase = M.buscarEnBase(baseSelId, txt, todas, tipo ? 5000 : 500);
+    if (tipo) resBase = resBase.filter(x => tipoAporte(x.apu) === tipo);
     $('#listaBase').innerHTML = resBase.map((x, k) => {
       const c = M.costoBase(x.base, x.apu);
       return `<li data-k="${k}"><span class="cod">${esc(x.apu.cod || x.apu.seq)}</span>${esc(x.apu.d)}
@@ -5257,6 +5280,7 @@
     let tBusq;
     $('#buscaBase').addEventListener('input', () => { clearTimeout(tBusq); tBusq = setTimeout(buscarBase, 320); });
     $('#selBaseFiltro').addEventListener('change', buscarBase);
+    $('#selTipoAporte').addEventListener('change', buscarBase);
     $('#chkTodasBases').addEventListener('change', buscarBase);
     $('#listaBase').addEventListener('click', e => {
       const li = e.target.closest('li'); if (li) mostrarApuBase(+li.dataset.k);
