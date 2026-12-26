@@ -9,7 +9,7 @@ import { z } from 'zod';
 
 export const INSTRUCCIONES = `OpenBOQ arma presupuestos de obra (formularios B-1, B-2 y B-3, Bolivia) contra su Base de Datos de análisis de precios unitarios.
 Cómo trabajar:
-1. catalogo_info para ver las bases. Si el usuario no dice cuál, pregúntele o use la más reciente (P&C / ACTUALIZADA).
+1. catalogo_info para ver las bases. Si el usuario no dice cuál, pregúntele o use la de fecha más nueva.
 2. buscar_apu por palabras clave (ej. «hormigon zapata», «excavacion comun»). Cada resultado trae una ref «base:seq».
 3. ver_apu antes de elegir si hay varios parecidos: compare unidad, componentes y costo directo.
 4. crear_proyecto (con sus módulos), después agregar_items con ref + cantidad + módulo. Puede mandar muchos ítems de una vez.
@@ -83,7 +83,8 @@ export function registrar(server, N, opciones) {
       items: z.array(z.object({
         ref: z.string().describe('«base:seq» de buscar_apu'),
         cantidad: z.number().describe('Cantidad del cómputo métrico, en la unidad del APU'),
-        modulo: z.union([z.number(), z.string()]).optional().describe('Número (1, 2…) o nombre del módulo; por omisión el último'),
+        modulo: z.coerce.string().optional()   /* un solo tipo: no todas las IA aceptan «número o texto» */
+         .describe('Número (1, 2…) o nombre del módulo; por omisión el último'),
         descripcion: z.string().optional().describe('Otra descripción para el ítem, si hace falta')
       })).min(1) },
     N.agregarItems);

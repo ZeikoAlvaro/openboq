@@ -20,7 +20,11 @@ const ARCHIVOS = ['motor.js', 'cifrado.js', 'exportador.js', 'lector_excel.js', 
 
 const partes = ARCHIVOS.map(f => {
   const src = fs.readFileSync(path.join(JS, f), 'utf8').replace(/^﻿/, '').replace(/^'use strict';\s*$/m, '');
-  return `/* ---------- js/${f} ---------- */\n${src}\n`;
+  /* El lector ya va pegado arriba. El `require` de respaldo (para Node suelto)
+     nunca corre acá, pero el armador del Worker lo sigue igual y no compila. */
+  const limpio = src.replace(/\(typeof require === 'function' \? require\('[^']+'\) : null\)/g, 'null');
+  if (/\brequire\(/.test(limpio)) throw new Error('js/' + f + ': queda un require() y el MCP remoto no compilaría');
+  return `/* ---------- js/${f} ---------- */\n${limpio}\n`;
 });
 
 const salida =

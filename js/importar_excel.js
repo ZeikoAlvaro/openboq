@@ -23,6 +23,11 @@
                  con secciones 1.- a 7.-, equipo con % productivo y precio
                  improductivo, y actividades complementarias.
 
+   · «general»   cualquier otro libro de análisis: se ubica por sus títulos
+                 (ítem, materiales, mano de obra, equipo) y las columnas se
+                 comprueban con cantidad × precio = parcial. Entra acá el
+                 Excel que exporta la propia OpenBOQ.
+
    · «matriz»    una sola tabla con descripción y cantidad (unidad, precio y
                  módulos si vienen), sin análisis. Los ítems entran sin
                  composición y con la cantidad enlazada a los cómputos.
@@ -123,6 +128,7 @@ const IMPORTAR_EXCEL = (() => {
     if (tiene(/^Item:\s/i) && tiene(/^Insumo\/Par/i)) return 'prescom';
     if (hs.some(esHojaDeItem)) return 'hoja';
     if (hs.some(esHojaLetras)) return 'letras';
+    if (hs.some(h => leerApusGeneral(h).length)) return 'general';
     if (hs.some(esMatrizPlana)) return 'matriz';
     return null;
   }
@@ -135,7 +141,7 @@ const IMPORTAR_EXCEL = (() => {
     d: /DESCRIP|ACTIVIDAD|CONCEPTO|PARTIDA|NOMBRE/,
     u: /^(U|UM|UND|UNID|UNIDAD|UNIT)$/,
     cant: /CANT/,
-    pu: /UNITARIO|PRECIO UNIT|^P ?U( |$)/,
+    pu: /UNITARIO|PREC(IO)? UNIT|^UNIT$|^P ?U( |$)/,
     parcial: /PARCIAL|TOTAL|IMPORTE/
   };
 
@@ -210,7 +216,7 @@ const IMPORTAR_EXCEL = (() => {
   const REQ_B1 = {
     cod: /^(ITEM|N|NO|NRO|COD|CODIGO)$/,
     d: /DESCRIP/, u: /^(UND|UNID|UNIDAD|UNIT)$/, cant: /CANT/,
-    pu: /UNITARIO|^UNIT$/, parcial: /PARCIAL/
+    pu: /UNITARIO|^UNIT$|^P(REC|RECIO)? UNIT( |$)|^P ?U$/, parcial: /PARCIAL|^PREC(IO)? TOTAL/
   };
 
   function esHojaB1(h) {
@@ -232,11 +238,17 @@ const IMPORTAR_EXCEL = (() => {
     let mod = null, total = NaN, totalBs = NaN, padre = '';
     const nuevoMod = n => { mod = { n, items: [] }; modulos.push(mod); };
     /* moneda del B-1: «PRECIO UNITARIO ($US)» o un título «[$US]» */
-    const enDolares = /\$\s*US|\bUSD\b|\$US/i.test(e.titulos.join(' ') + ' ' + buscarEnHoja(h, /\$\s*US|USD/i, e.fila + 1));
+    /* la moneda la dice la columna del precio. Una columna aparte «En $US.» es
+       solo informativa: el presupuesto está en bolivianos */
+    const RE_US = /\$\s*US|\bUSD\b/i;
+    const enDolares = RE_US.test((e.titulos[col.pu] || '') + ' ' + (e.titulos[col.parcial] || '')) ||
+      (!e.titulos.some(t => RE_US.test(t || '')) && RE_US.test(buscarEnHoja(h, RE_US, e.fila)));
+    let despues = 0;                         // renglones con precio debajo del total
     for (let r = e.fila + 1; r < h.filas.length; r++) {
       const f = h.filas[r] || [];
       const cc = col.cod !== undefined ? f[col.cod] : null;
-      const cod = cc && cc.t === 'n' ? codigo(cc.v) : tx(cc);
+      let cod = cc && cc.t === 'n' ? codigo(cc.v) : tx(cc);
+      if (!/[A-Za-z0-9]/.test(cod)) cod = '';            // «>» delante del módulo
       let d = tx(f[col.d]);
       let u = col.u !== undefined ? tx(f[col.u]) : '';
       const pu = num(f[col.pu], coma);
@@ -244,9 +256,11 @@ const IMPORTAR_EXCEL = (() => {
       /* el total del proyecto cierra la tabla: abajo suele haber otro cuadro.
          La etiqueta puede no estar en la columna de la descripción */
       const kFila = clave(textos(f).filter((x, i) => x && f[i].t === 's').join(' '));
-      if (/^(COSTO TOTAL|TOTAL PRESUPUESTO|TOTAL GENERAL|PRESUPUESTO TOTAL)/.test(kFila)) {
+      if (/^(COSTO TOTAL|TOTAL (DEL )?PRESUPUESTO|TOTAL GENERAL|PRESUPUESTO TOTAL)/.test(kFila)) {
         const vs = f.map(c => num(c, coma)).filter(isFinite);
-        total = vs.length ? vs[vs.length - 1] : NaN;
+        /* el de la columna del parcial: al lado puede estar el total en $us */
+        const tp = col.parcial !== undefined ? num(f[col.parcial], coma) : NaN;
+        total = isFinite(tp) ? tp : vs.length ? vs[vs.length - 1] : NaN;
         /* en dólares, la fila siguiente suele traer el total en bolivianos */
         if (enDolares) {
           const g = h.filas[r + 1] || [];
@@ -254,6 +268,10 @@ const IMPORTAR_EXCEL = (() => {
             const vb = g.map(c => num(c, coma)).filter(isFinite);
             if (vb.length) totalBs = vb[vb.length - 1];
           }
+        }
+        for (let q = r + 1; q < h.filas.length; q++) {
+          const g = h.filas[q] || [];
+          if (tx(g[col.d]) && col.u !== undefined && tx(g[col.u]) && num(g[col.cant], coma) > 0 && num(g[col.pu], coma) > 0) despues++;
         }
         break;
       }
@@ -271,6 +289,9 @@ const IMPORTAR_EXCEL = (() => {
           continue;
         }
       }
+      /* título del módulo en la columna del código, solo o con su subtotal */
+      if (!d && !u && /[A-Za-z]{3}/.test(cod) && !isFinite(pu) && !isFinite(num(f[col.cant], coma)) &&
+          !/^(SUB ?TOTAL|TOTAL|SON|NOTA)\b/.test(clave(cod)) && cod.length <= 120) { padre = ''; nuevoMod(cod); continue; }
       if (!d || /^(SUB ?TOTAL|TOTAL)\b/.test(k)) continue;
       if (u && (isFinite(pu) || isFinite(num(f[col.cant], coma)))) {
         if (!mod) nuevoMod('MÓDULO # 1');
@@ -286,7 +307,7 @@ const IMPORTAR_EXCEL = (() => {
         else nuevoMod((padre ? padre + ' — ' : '') + d);
       }
     }
-    return { modulos: modulos.filter(m => m.items.length), total, totalBs, enDolares };
+    return { modulos: modulos.filter(m => m.items.length), total, totalBs, enDolares, despues };
   }
 
   /* =====================================================================
@@ -564,6 +585,165 @@ const IMPORTAR_EXCEL = (() => {
     });
     return out;
   }
+  /* =====================================================================
+     FORMULARIO B-2 — lector GENERAL, para el libro que no es de los de arriba
+     ---------------------------------------------------------------------
+     No supone columnas fijas. Lo que usa:
+     · el comienzo de cada análisis: «Actividad:», «Ítem 1: …», «Concepto:»,
+       con el nombre en la misma celda o en la de al lado;
+     · el título de cada sección, por su palabra y no por su número;
+     · la aritmética: el precio y el costo son las dos columnas a la derecha
+       de la cantidad que más veces cumplen cantidad × precio = costo.
+     Un renglón que no cierra no se corrige: entra como está y el control de
+     construir() avisa que el análisis no suma su total.
+     ===================================================================== */
+  const RE_GEN = /^(ACTIVIDAD|[IÍ]TEM|CONCEPTO|RUBRO|PARTIDA|DESCRIPCI[OÓ]N DEL? (?:LA )?(?:[IÍ]TEM|RUBRO|ACTIVIDAD|PARTIDA))\s*(?:N[º°o]?\.?)?\s*([\d.,]*)\s*:\s*(.*)$/i;
+  /** «D E S C R I P C I O N» es DESCRIPCION. */
+  const juntar = t => (/^(\S )+\S$/.test(t) ? t.replace(/ /g, '') : t);
+  /** Primera celda con texto después de la columna `c`. */
+  const alLado = (ts, c) => { for (let i = c + 1; i < ts.length; i++) if (ts[i]) return ts[i]; return ''; };
+  const sinNumero = k => k.replace(/^((\d+|[A-G]|I{1,3}|IV|V|VI) )+/, '');
+
+  function seccionGeneral(ts, f) {
+    const i = ts.findIndex(x => /[A-Za-z]{3}/.test(x)); if (i < 0) return null;
+    const k = sinNumero(clave(juntar(ts[i])));
+    if (/^(SUB ?)?TOTAL|^COSTO/.test(k)) return null;
+    const resto = Array.from(f).filter((c, j) => j > i && c && tx(c));
+    /* al lado del título solo puede haber encabezados, nunca un monto */
+    if (resto.some(c => c.t === 'n')) return null;
+    if (/^(COSTOS? DE )?MATERIAL(ES)?( E INSUMOS)?$/.test(k)) return 'M';
+    if (/^(COSTOS? DE )?MANO DE OBRA$/.test(k)) return 'O';
+    if (/^(COSTOS? DE )?(EQUIPOS?|MAQUINARIAS?|HERRAMIENTAS)((?: Y| E)? (EQUIPOS?|MAQUINARIAS?|HERRAMIENTAS|MENORES))*$/.test(k)) return 'E';
+    if (!resto.length && /^(GASTOS GENERALES|UTILIDAD|IMPUESTOS?)\b/.test(k) && !/%/.test(ts[i])) return '-';
+    return null;
+  }
+
+  /** Columnas de una fila de encabezado del análisis, o null. */
+  function encabezadoGeneral(ts) {
+    const k = Array.from(ts, t => clave(juntar(t || '')));
+    const q = k.findIndex(x => /^(CANT|REND)/.test(x));
+    if (q < 1) return null;
+    let d = k.findIndex(x => /DESCRIP|INSUMO|DETALLE|ESPECIALIDAD/.test(x));
+    if (d < 0) d = k.findIndex(x => /^((\d|[A-G]) )?(MATERIAL|MANO DE OBRA|EQUIPO)/.test(x));
+    const u = k.findIndex(x => /^(U|UND|UNID|UNIDAD)$/.test(x));
+    if (d < 0 || u < 0) return null;
+    const ult = re => { for (let i = k.length - 1; i > 0; i--) if (i !== q && i > d && re.test(k[i])) return i; return -1; };
+    const h = ult(/COSTO|TOTAL|PARCIAL|IMPORTE/);
+    let p = -1;
+    for (let i = k.length - 1; i > d; i--) if (i !== h && i !== q && /PRECIO|UNIT|P U$|^PREC/.test(k[i]) && !/TOTAL|PARCIAL/.test(k[i])) { p = i; break; }
+    return p >= 0 && h >= 0 ? { d, u, q, p, h } : null;
+  }
+
+  /** Corrige precio y costo con la aritmética de las filas de la hoja. */
+  function ajustarColumnas(h, col) {
+    const votos = {};
+    h.filas.forEach(f => {
+      if (!f) return;
+      const q = num(f[col.q]); if (!(q > 0) || !tx(f[col.d])) return;
+      for (let a = 0; a < f.length; a++) {
+        if (a === col.q || a <= col.d) continue;
+        const p = num(f[a]); if (!(p > 0)) continue;
+        for (let c = Math.max(a, col.q) + 1; c < f.length; c++) {
+          const v = num(f[c]);
+          if (v > 0 && Math.abs(q * p - v) <= 0.0051 + 1e-6 * v) votos[a + '|' + c] = (votos[a + '|' + c] || 0) + 1;
+        }
+      }
+    });
+    const propia = votos[col.p + '|' + col.h] || 0;
+    const mejor = Object.keys(votos).sort((x, y) => votos[y] - votos[x])[0];
+    if (mejor && votos[mejor] > propia) { const [p, c] = mejor.split('|').map(Number); return Object.assign({}, col, { p, h: c }); }
+    return col;
+  }
+
+  function leerApusGeneral(h) {
+    if (h._general) return h._general;
+    const out = [];
+    let a = null, sec = '', col = null, suelta = '', moneda = '';
+    const ajustadas = new Map();
+    const abrir = (cod, d) => { a = { cod, d, u: '', c: [], pct: {}, decl: {}, hoja: h.n, moneda: '' }; out.push(a); sec = ''; suelta = ''; };
+    for (let r = 0; r < h.filas.length; r++) {
+      const f = h.filas[r]; if (!f) continue;
+      const ts = textos(f);
+      /* --- datos del análisis --- */
+      let dato = false;
+      ts.forEach((t, i) => {
+        if (!t) return;
+        let m;
+        if ((m = t.match(RE_GEN))) {
+          let cod = codigo(m[2]), d = m[3].trim() || alLado(ts, i);
+          if (/^[\d.,]+$/.test(d)) { cod = codigo(d); d = ''; }
+          if (a && !a.d && !a.c.length && d) { a.d = d; if (cod) a.cod = cod; }
+          else abrir(cod, d);
+          dato = true;
+        } else if (a && !a.c.length && (m = t.match(/^UNID(?:AD)?\.?\s*:\s*(.*)$/i))) { a.u = a.u || m[1].trim() || alLado(ts, i); dato = true; }
+        else if (a && !a.c.length && (m = t.match(/^CANTIDAD\s*:\s*(.*)$/i))) {
+          const v = m[1] ? numTexto(m[1]) : num(Array.from(f).slice(i + 1).find(c => c && tx(c)));
+          if (isFinite(v)) a.cant = v;
+          dato = true;
+        } else if (a && (m = t.match(/^M[OÓ]DULO\s*:\s*(.*)$/i))) { a.modulo = m[1].trim() || alLado(ts, i); dato = true; }
+        else if ((m = t.match(/^MONEDA\s*:\s*(.*)$/i))) { moneda = m[1].trim() || alLado(ts, i); if (a) a.moneda = moneda; dato = true; }
+      });
+      if (dato || !a) continue;
+
+      const s = seccionGeneral(ts, f), e = encabezadoGeneral(ts);
+      if (s !== null) { sec = s === '-' ? '' : s; suelta = ''; }
+      if (e) {
+        const k = JSON.stringify(e);
+        if (!ajustadas.has(k)) ajustadas.set(k, ajustarColumnas(h, e));
+        col = ajustadas.get(k);
+      }
+      if (s !== null || e || !col) continue;
+
+      const u0 = f[col.u] && f[col.u].t === 's' ? ts[col.u] : '', u = u0 === '%' ? '' : u0;
+      let costo = num(f[col.h]);
+      const etiqueta = ts.filter((x, i) => x && f[i].t === 's' && x !== '%').join(' ');
+      const k = sinNumero(clave(etiqueta));
+      if (!u) {
+        /* totales que declara el análisis */
+        if (isFinite(costo)) {
+          let hecho = true;
+          if (/^TOTAL (DE )?MATERIAL/.test(k)) a.decl.mat = costo;
+          else if (/^SUB ?TOTAL (DE )?MANO DE OBRA/.test(k)) a.decl.mo = costo;
+          else if (/^TOTAL (DE )?(EQUIPO|MAQUINARIA|HERRAMIENTAS)/.test(k)) a.decl.eqTotal = costo;
+          else if (/^(TOTAL )?(PRECIO|COSTO) UNITARIO|^(TOTAL )?PRECIO ADOPTADO/.test(k)) a.decl.pu = costo;
+          else hecho = /^(SUB ?)?TOTAL|^PARCIAL/.test(k);
+          if (hecho) { suelta = ''; continue; }
+        }
+        /* porcentajes: en una celda, o escritos en la etiqueta «(30%)» */
+        if (/[A-Z]{2}/.test(k)) {
+          const kk = sinNumero(clave(suelta + ' ' + etiqueta));
+          const p = PCT_SEC.find(x => x[0].test(kk));
+          let v = NaN;
+          for (let c = 0; c < f.length; c++) if (c !== col.h && c > 0 && f[c] && f[c].t === 'n') {
+            v = pctCelda(f[c]); if (v < 1 && !/%/.test(f[c].z || '')) v = Math.round(v * 1e6) / 1e4;
+            if (f[c].v === 0) v = 0;
+            if (isFinite(v)) break;
+          }
+          const enTexto = etiqueta.match(/(\d+(?:[.,]\d+)?)\s*%/);
+          if (!isFinite(v) && enTexto && isFinite(costo)) v = numTexto(enTexto[1]);
+          if (p && isFinite(v) && v <= 100) {
+            a.pct[p[1]] = v; suelta = '';
+            if (p[1] === 'herr' && isFinite(costo)) a.decl.herr = costo;
+            continue;
+          }
+          if (p && !isFinite(v) && !isFinite(costo)) { suelta = etiqueta; continue; }
+        }
+      }
+      suelta = '';
+      if (!sec) continue;
+      let d = '';
+      for (let c = col.d; c < Math.max(col.u, col.d + 1); c++) if (ts[c] && c !== col.q) d = d ? d + ' ' + ts[c] : ts[c];
+      const q = num(f[col.q]), p = num(f[col.p]);
+      if (!d || !isFinite(q) || q === 0 || !isFinite(p) || /^(SUB ?)?TOTAL/.test(k)) continue;
+      if (!u && !(isFinite(costo) && Math.abs(q * p - costo) <= 0.0051)) continue;
+      a.c.push({ t: sec, d, u, q, p, costo });
+    }
+    out.forEach(x => { if (isFinite(x.decl.eqTotal)) x.decl.eq = x.decl.eqTotal - n0(x.decl.herr); });
+    /* una hoja cualquiera puede decir «Ítem:»: vale solo si hay análisis */
+    return (h._general = out.filter(x => x.d && (x.c.length || isFinite(x.decl.pu))).some(x => x.c.length)
+      ? out.filter(x => x.d && (x.c.length || isFinite(x.decl.pu))) : []);
+  }
+
   const RE_ITEM_N = /^ITEM N[º°o]?\s*:\s*/i;
 
   /** Hoja de parámetros («PARAM. DE CALCULO», «VALORES»): los porcentajes
@@ -652,10 +832,32 @@ const IMPORTAR_EXCEL = (() => {
   /* =====================================================================
      MODELO: lo que dicen los archivos, sin calcular nada
      ===================================================================== */
+  /** Qué se vio en cada hoja y qué le falta, para que quien importa sepa
+      qué arreglar en su Excel. */
+  function diagnostico(libros) {
+    const l = todasLasHojas(libros).filter(h => h.filas.some(f => textos(f).some(Boolean)));
+    if (!l.length) return ' Los archivos no tienen ninguna hoja con datos.';
+    const ver = l.slice(0, 5).map(h => {
+      let mejor = null;
+      h.filas.slice(0, 40).forEach((f, r) => {
+        const t = textos(f).map(clave), vistos = {};
+        for (const k in REQ_MATRIZ) if (t.some(x => x && REQ_MATRIZ[k].test(x))) vistos[k] = 1;
+        const n = Object.keys(vistos).length;
+        if (n && (!mejor || n > mejor.n)) mejor = { n, r, vistos };
+      });
+      if (!mejor || mejor.n < 2) return '«' + h.n + '»: no tiene una fila de encabezados';
+      const falta = [['d', 'descripción'], ['cant', 'cantidad']].filter(x => !mejor.vistos[x[0]]).map(x => x[1]);
+      return '«' + h.n + '»: fila ' + (mejor.r + 1) + ', ' + (falta.length ? 'falta la columna de ' + falta.join(' y ')
+        : 'están las columnas pero ningún renglón con cantidad');
+    });
+    return ' Lo que se vio: ' + ver.join('; ') + (l.length > 5 ? '; y ' + (l.length - 5) + ' hoja(s) más' : '') +
+      '. Como mínimo hace falta una tabla con columnas de descripción y cantidad.';
+  }
+
   function interpretar(libros) {
     const formato = detectar(libros);
     if (!formato) throw new Error('No se reconoce el formato de los Excel. Se necesita el presupuesto general ' +
-      'y los análisis de precios unitarios (como los exporta PRESCOM, o en hojas «Actividad: …»).');
+      'y los análisis de precios unitarios (como los exporta PRESCOM, o en hojas «Actividad: …»).' + diagnostico(libros));
     const hs = todasLasHojas(libros);
     const avisos = [];
 
@@ -668,6 +870,12 @@ const IMPORTAR_EXCEL = (() => {
         'regional): se leyeron según los decimales de cada celda.');
     } else if (formato === 'letras') {
       hs.filter(esHojaLetras).forEach(h => { apus = apus.concat(leerApusLetras(h)); });
+    } else if (formato === 'general') {
+      hs.forEach(h => { apus = apus.concat(leerApusGeneral(h)); });
+      const ph = leerParamsHoja(hs);
+      if (ph) tcHoja = ph.tc;               // los porcentajes mandan los de cada análisis
+      const d = apus.filter(a => /\$|D[OÓ]LAR|USD/i.test(a.moneda)).length;
+      if (d) avisos.push(d + ' análisis dicen estar en dólares.');
     } else if (formato === 'matriz') {
       /* sin análisis: la propia hoja es el presupuesto (se lee más abajo) */
     } else {
@@ -693,7 +901,12 @@ const IMPORTAR_EXCEL = (() => {
       /* si hay varias tablas, la que tiene más ítems; las otras se avisan */
       const cuantos = m => m.modulos.reduce((t, x) => t + x.items.length, 0);
       const tablas = hs.filter(esMatrizPlana).map(h => ({ h, m: leerMatriz(h) })).filter(x => x.m)
-        .sort((x, y) => cuantos(y.m) - cuantos(x.m));
+        .map(x => {
+          /* primero un presupuesto con precios, y mejor si suma su propio total */
+          const suma = x.m.modulos.reduce((t, y) => t + y.items.reduce((v, i) => v + i.cant * i.pu, 0), 0);
+          x.valor = (suma > 0 ? 1 : 0) + (suma > 0 && Math.abs(suma - x.m.total) <= 0.001 * suma ? 2 : 0);
+          return x;
+        }).sort((x, y) => y.valor - x.valor || cuantos(y.m) - cuantos(x.m));
       if (!tablas.length) throw new Error('No se encontró una tabla con ítems: hacen falta las columnas de ' +
         'descripción y cantidad.');
       b1 = tablas[0].m; hB1 = tablas[0].h;
@@ -713,7 +926,8 @@ const IMPORTAR_EXCEL = (() => {
     } else {
       /* B-1: la hoja que tenga título de presupuesto y columnas de ítems. Si
          hay varias (general, por distrito, media y baja tensión), la GENERAL */
-      const esApu = h => h.filas.some(f => filaTiene(f, /^(Item|[IÍ]tem|Actividad):\s/i)) || esHojaLetras(h);
+      const esApu = h => h.filas.some(f => filaTiene(f, /^(Item|[IÍ]tem|Actividad):\s/i)) || esHojaLetras(h) ||
+        (formato === 'general' && leerApusGeneral(h).length > 0);
       const candidatas = hs.filter(h => !esApu(h))
         .map(h => ({ h, e: esHojaB1(h) })).filter(x => x.e)
         .filter(x => !tipoB3(x.h) || /PRES/i.test(x.h.n) || buscarEnHoja(x.h, /Presupuesto general/i, 5));
@@ -722,8 +936,26 @@ const IMPORTAR_EXCEL = (() => {
         candidatas.find(x => /GRAL|GENERAL/i.test(buscarEnHoja(x.h, /PRESUPUESTO/i, x.e.fila + 1)) && !parcialHoja(x)) ||
         candidatas.find(x => !parcialHoja(x)) || candidatas[0];
       if (elegida) { b1 = leerB1(elegida.h, elegida.e, coma); hB1 = elegida.h; }
-      if (!b1 || !b1.modulos.length) throw new Error('No se encontró el presupuesto general (B-1): una hoja con ' +
-        'columnas de descripción, unidad, cantidad y precio unitario.');
+      if (!b1 || !b1.modulos.length) {
+        /* llegaron solo los análisis: se traen igual. La cantidad es la que
+           diga cada uno o 0: no se inventa */
+        const conPu = apus.filter(a => a.c.length);
+        if (!conPu.length) throw new Error('No se encontró el presupuesto general (B-1): una hoja con ' +
+          'columnas de descripción, unidad, cantidad y precio unitario.');
+        const mods = new Map();
+        conPu.forEach(a => {
+          const n = a.modulo || 'ANÁLISIS DE PRECIOS UNITARIOS';
+          if (!mods.has(n)) mods.set(n, { n, items: [] });
+          const pu = isFinite(a.decl.pu) ? a.decl.pu : NaN;
+          mods.get(n).items.push({ cod: a.cod, d: a.d, u: a.u, cant: isFinite(a.cant) ? a.cant : 0, pu, parcial: NaN, computos: [], apu: a });
+        });
+        b1 = { modulos: [...mods.values()], total: NaN, totalBs: NaN, enDolares: false, soloApus: true };
+        hB1 = hs.find(h => h.n === conPu[0].hoja) || hs[0];
+        const sinCant = conPu.filter(a => !isFinite(a.cant)).length;
+        avisos.push('Los archivos no traen el presupuesto general (B-1): entraron solo los ' + conPu.length + ' análisis. ' +
+          (sinCant ? sinCant + ' no dicen su cantidad y quedan en 0.' : 'La cantidad es la que dice cada análisis.') +
+          ' Complete las cantidades con los cómputos métricos.');
+      }
 
       /* B-3, si viene: solo para controlar */
       b3 = [];
@@ -766,6 +998,7 @@ const IMPORTAR_EXCEL = (() => {
       /* el código solo, no alcanza: Excel guarda 1.10 como 1.1 y dos ítems
          pueden quedar con el mismo. Primero código y descripción juntos */
       items.forEach(it => {
+        if (it.apu) { tomar([it.apu]); return; }        // vino solo el análisis
         const k = clave(it.d);
         it.apu = (it.cod && tomar((porCod.get(codigo(it.cod)) || []).filter(a => clave(a.d) === k))) ||
           tomar(porDesc.get(k + '|' + clave(it.u))) || tomar(porDesc.get(k));
@@ -803,6 +1036,8 @@ const IMPORTAR_EXCEL = (() => {
 
     const cab = Object.assign({ tc: tcHoja }, cabecera(hB1), { hojaB1: hB1.n, libroB1: hB1.libro });
     let totalArchivo = b1.total;
+    if (b1.despues) avisos.push('La hoja «' + hB1.n + '» tiene otro presupuesto debajo del total, con ' + b1.despues +
+      ' ítem(s), que NO se trajo. Si es de la misma obra, póngalo en un archivo aparte e impórtelo.');
 
     /* Presupuesto en dólares: OpenBOQ lleva el proyecto en bolivianos —como
        el B-1 que se presenta y como lo espera el formato PRESCOM—, así que
@@ -877,7 +1112,7 @@ const IMPORTAR_EXCEL = (() => {
           if (otros.length) conPct.push({ desc: x.d, cod: x.cod, pct: otros.map(k2 => k2 + ' ' + a.pct[k2] + '%').join(', ') });
           if (isFinite(dec.noProd) && dec.noProd > 0) avisos.push(`«${x.d}»: tiene ${dec.noProd} de «No productivo» que no se trae.`);
         }
-        it._puOrigen = M.r2(x.pu);
+        it._puOrigen = isFinite(x.pu) ? M.r2(x.pu) : null;
       });
     });
     P.moduloActivo = 0;
@@ -904,6 +1139,7 @@ const IMPORTAR_EXCEL = (() => {
     /* el P.U. del archivo manda mientras no se edite el análisis */
     const monedaCruzada = [];
     P.modulos.forEach(m => m.items.forEach(it => {
+      if (it._puOrigen === null) { delete it._puOrigen; return; }   // el archivo no dice su precio: calcula el motor
       M.fijarPuDeArchivo(it, it._puOrigen);
       const calc = M.r2(M.analisis(it).puCalculado);
       if (calc === it._puOrigen || !it.comp.length) return;   // sin análisis no hay con qué comparar

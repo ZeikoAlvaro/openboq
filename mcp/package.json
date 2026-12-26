@@ -11,6 +11,7 @@
   "scripts": {
     "armar": "node armar_motor.mjs",
     "local": "node armar_motor.mjs && node local.mjs",
+    "convertir": "node convertir.mjs",
     "probar": "node armar_motor.mjs && node prueba.mjs",
     "remoto:dev": "node armar_motor.mjs && wrangler dev -c remoto/wrangler.jsonc",
     "remoto:desplegar": "node armar_motor.mjs && wrangler deploy -c remoto/wrangler.jsonc"

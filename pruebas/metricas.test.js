@@ -74,6 +74,13 @@ ok(inv.M.activo() && inv.agregados.length === 1 && inv.agregados[0].src.includes
   'carga el script de Umami una sola vez');
 ok(inv.agregados[0]['data-website-id'] === 'bc0b7702-7c2c-4766-a3e3-3f22f3853979',
   'lleva el website-id correcto');
+ok(inv.agregados[0]['data-exclude-hash'] === 'true' && inv.agregados[0]['data-before-send'] === 'openboqLimpiarEnvio',
+  'el script no lee el fragmento de la dirección y pasa todo por el filtro');
+const lim = inv.win.openboqLimpiarEnvio('event', { website: 'w', url: '/?code=abc&utm_source=facebook#access_token=eyJx.y.z&refresh_token=r',
+  referrer: 'https://accounts.google.com/o?state=s#id_token=t' });
+ok(lim.url === '/?utm_source=facebook' && lim.referrer === 'https://accounts.google.com/o' && lim.website === 'w',
+  'el token de ingreso nunca sale; la campaña (utm) sí');
+ok(!/token|code=|state=/.test(JSON.stringify(lim)) && inv.win.openboqLimpiarEnvio('event', null) === null, 'sin datos legibles no se manda nada');
 inv.M.accion('nuevo');
 inv.M.accion('exportarXlsSel');
 inv.M.accion('borrarTodo');          // no está en la lista

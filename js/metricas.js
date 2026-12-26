@@ -46,6 +46,10 @@ const METRICAS = (() => {
     abrir: 'Abrir .boq',
     guardar: 'Guardar .boq',
     guardarComo: 'Guardar .boq',
+    importarExcel: 'Importar Excel',
+    ayudaMcp: 'Ayuda para usar una IA',
+    adminDirecta: 'Administración directa',
+    compararProyecto: 'Comparar proyectos',
     importarDDP: 'Importar PRESCOM',
     importarSueltos: 'Importar PRESCOM',
     exportarDdp: 'Exportar PRESCOM',
@@ -91,6 +95,19 @@ const METRICAS = (() => {
     return { cuenta: conCuenta() ? 'si' : 'no', interfaz: interfaz() };
   }
 
+  /** Dirección sin fragmento y sin parámetros, salvo los de campaña (utm_…). */
+  function sinSecretos(u) {
+    if (typeof u !== 'string' || !u) return u;
+    const [base, consulta] = u.split('#')[0].split('?');
+    const utm = (consulta || '').split('&').filter(x => /^utm_[a-z]+=[\w.+%-]*$/i.test(x)).join('&');
+    return base + (utm ? '?' + utm : '');
+  }
+  /** Lo que sale hacia Umami. Sin datos legibles no se manda nada. */
+  function limpiar(datos) {
+    if (!datos || typeof datos !== 'object') return null;
+    return Object.assign({}, datos, { url: sinSecretos(datos.url), referrer: sinSecretos(datos.referrer) });
+  }
+
   const activo = !apagado();
 
   if (activo) {
@@ -98,6 +115,13 @@ const METRICAS = (() => {
     s.defer = true;
     s.src = SCRIPT;
     s.setAttribute('data-website-id', WEBSITE_ID);
+    /* Al volver de Google la dirección trae el token de ingreso en el
+       fragmento (#access_token=…), y el script manda la dirección entera.
+       Las dos barreras: que no lea el fragmento y que todo lo que sale pase
+       por `limpiar`. */
+    s.setAttribute('data-exclude-hash', 'true');
+    window.openboqLimpiarEnvio = (tipo, datos) => limpiar(datos);
+    s.setAttribute('data-before-send', 'openboqLimpiarEnvio');
     s.onload = () => {
       try {
         if (window.umami && typeof window.umami.track === 'function' && Array.isArray(window.__umamiQueue)) {
@@ -132,6 +156,7 @@ const METRICAS = (() => {
 
   return {
     activo: () => activo,
+    limpiar,
     /* Llamado desde el despachador de data-acc de ui.js. Lo que no está en
        la lista no se manda. */
     accion(acc) { evento(ACCIONES[acc]); },

@@ -153,24 +153,91 @@ function libroDePrueba() {
   z = await matriz('Usd', [['DESCRIPCIÓN', 'UNIDAD', 'CANTIDAD', 'PRECIO UNITARIO ($US)'], ['Losa', 'm2', 2, 10]]);
   ok(z.enDolares && Math.abs(z.totalRecalculado - 139.2) < 0.005, 'precios en dólares pasan a bolivianos');
 
+  console.log('== Lector general: libros con otros títulos y otras columnas ==');
+  const fila = f => f.map(x => (x === null ? null : typeof x === 'number' ? N(x) : T(x)));
+  const libro = hojas => XLSX.libro(hojas.map(([n, filas]) => {
+    const h = new XLSX.Hoja(n); filas.forEach(f => (f.length ? h.fila(fila(f)) : h.blanco())); return h; }));
+  const it1 = ITEMS[0], pu1 = puPlanilla(it1);
+  const suma = l => l.reduce((t, x) => t + x[2] * x[3], 0);
+  const mo1 = suma(it1.O), cs1 = mo1 * PCT.cargas / 100, iva1 = (mo1 + cs1) * PCT.ivaMO / 100, tmo1 = mo1 + cs1 + iva1;
+  const herr1 = tmo1 * PCT.herr / 100;
+  const b1Export = [['Presupuesto general'], ['Proyecto:', 'Obra exportada'], [],
+    ['Nº', 'Descripción', 'Und.', 'Cantidad', 'Unitario', 'Parcial'], ['M-01 OBRAS PRELIMINARES'],
+    [1, it1.d, it1.u, 120, pu1, M.r2(120 * pu1)], ['Subtotal M-01 OBRAS PRELIMINARES', null, null, null, null, M.r2(120 * pu1)],
+    ['TOTAL PRESUPUESTO', null, null, null, null, M.r2(120 * pu1)]];
+  const b2Export = [['Análisis de precios unitarios'], [], ['Ítem 1:  ' + it1.d],
+    ['Unidad:', it1.u, 'Cantidad:', 120, 'Módulo:', 'M-01 OBRAS PRELIMINARES'],
+    ['Nº', 'Insumo / Parámetro', 'Und.', 'Cant.', 'Unit.', 'Parcial'], ['1. Materiales'],
+    ...it1.M.map((x, i) => [i + 1, ...x, x[2] * x[3]]), ['Total materiales', null, null, null, null, suma(it1.M)],
+    ['2. Mano de obra'], ...it1.O.map((x, i) => [i + 1, ...x, x[2] * x[3]]),
+    ['Subtotal mano de obra', null, null, null, null, mo1], ['Cargas sociales (55%)', null, null, null, null, cs1],
+    ['IVA mano de obra (14.94%)', null, null, null, null, iva1], ['Total mano de obra', null, null, null, null, tmo1],
+    ['3. Equipo, maquinaria y herramientas'], ...it1.E.map((x, i) => [i + 1, ...x, x[2] * x[3]]),
+    ['Herramientas menores (6%)', null, null, null, null, herr1],
+    ['Total equipo, maquinaria y herramientas', null, null, null, null, suma(it1.E) + herr1],
+    ['4. Gastos generales y administrativos (5%)', null, null, null, null, 1], ['5. Utilidad (7%)', null, null, null, null, 1],
+    ['6. Impuestos IT (3.09%)', null, null, null, null, 1], ['PRECIO UNITARIO ADOPTADO (Hoyo)', null, null, null, null, pu1]];
+  let g = (await I.importar(M, [{ nombre: 'openboq.xlsx', datos: libro([['Presupuesto general', b1Export], ['Análisis de precios', b2Export]]) }])).resumen;
+  ok(g.formato === 'general' && g.items === 1 && g.sinApu.length === 0, 'el Excel que exporta OpenBOQ vuelve a entrar con su análisis');
+  ok(JSON.stringify(g.params) === JSON.stringify(PCT), 'porcentajes escritos en la etiqueta «(55%)»');
+  ok(g.incoherentes.length === 0 && g.deArchivo.length === 0, 'el motor da el mismo precio unitario');
+  ok(Math.abs(g.totalRecalculado - g.totalOrigen) < 0.005 && deMod() === 'M-01 OBRAS PRELIMINARES:1', 'mismo total y mismo módulo');
+
+  /* columnas corridas, título con espacios, nombre en la celda de al lado, sin B-1 */
+  const suelto = [[null, 'FORMULARIO DE PRECIOS UNITARIOS'], [null, null, 'ACTIVIDAD    :', it1.d], [null, null, 'CANTIDAD    :', 1],
+    [null, null, 'UNIDAD    :', it1.u], [null, '1.- ', 'MATERIALES'],
+    [null, 'D E S C R I P C I O N', null, 'UNIDAD', 'CANTIDAD', 'PRECIO', 'COSTO', 'PRECIO', 'COSTO'],
+    [null, null, null, null, null, 'UNITARIO($us)', 'PARCIAL($us)', 'PRODUCTIVO', 'TOTAL'],
+    ...it1.M.map(x => [null, null, x[0], x[1], x[2], null, null, x[3], x[2] * x[3]]),
+    [null, null, 'TOTAL MATERIALES', null, null, null, null, null, suma(it1.M)], [null, '2.- ', 'MANO DE OBRA'],
+    ...it1.O.map(x => [null, null, x[0], x[1], x[2], null, null, x[3], x[2] * x[3]]),
+    [null, null, 'SUBTOTAL MANO DE OBRA', null, null, null, null, null, mo1],
+    [null, null, 'CARGAS SOCIALES = (% DEL SUBTOTAL)', null, 55, null, null, null, cs1],
+    [null, null, 'IMPUESTOS IVA MANO DE OBRA = (14,94% DE MANO'],
+    [null, null, 'DE OBRA + CARGAS SOCIALES)', null, 14.94, null, null, null, iva1],
+    [null, '3.- ', 'EQUIPO, MAQUINARIA Y HERRAMIENTAS'],
+    ...it1.E.map(x => [null, null, x[0], x[1], x[2], null, null, x[3], x[2] * x[3]]),
+    [null, null, 'HERRAMIENTAS = (% DEL TOTAL)', 6, '%', null, null, null, herr1],
+    [null, null, 'TOTAL EQUIPO, MAQUINARIA Y HERRAMIENTAS', null, null, null, null, null, suma(it1.E) + herr1],
+    [null, null, 'GASTOS GENERALES = % DE 1 + 2 + 3', 5, '%', null, null, null, 1], [null, null, 'UTILIDAD = % DE 1 + 2 + 3 + 4', 7, '%', null, null, null, 1],
+    [null, null, 'IMPUESTOS IT = % DE 1 + 2 + 3 + 4 + 5', 3.09, '%', null, null, null, 1],
+    [null, 'TOTAL PRECIO UNITARIO ADOPTADO', null, null, null, null, null, null, pu1]];
+  g = (await I.importar(M, [{ nombre: 'suelto.xlsx', datos: libro([['VA1', suelto]]) }])).resumen;
+  ok(g.formato === 'general' && g.items === 1 && /no traen el presupuesto general/.test(g.avisos.join(' ')), 'solo análisis, sin B-1: entran y se avisa');
+  ok(JSON.stringify(g.params) === JSON.stringify(PCT) && g.incoherentes.length === 0 && g.deArchivo.length === 0,
+    'columnas de precio y costo halladas por la aritmética; mismo precio');
+  const malo = suelto.map(f => f.slice()); malo.find(f => f[2] === 'Peón')[8] = 99;
+  malo.find(f => f[2] === 'SUBTOTAL MANO DE OBRA')[8] = mo1 + 81;
+  g = (await I.importar(M, [{ nombre: 'malo.xlsx', datos: libro([['VA1', malo]]) }])).resumen;
+  ok(g.incoherentes.length === 1, 'un renglón que no multiplica bien se avisa, no se corrige');
+
+  z = await matriz('Hoja1', [['FORMULARIO B-1'], ['Item', 'Descripción', 'Unidad', 'Cantidad', 'Prec.Unit.', 'Literal', 'Prec. Total', 'En $US.'],
+    ['>', 'M01 - OBRA GRUESA', null, null, null, null, 200, 28.74], [1, 'Zapatas', 'm3', 2, 100, 'Cien 00/100', 200, 28.74],
+    [null, 'TOTAL PRESUPUESTO:', null, null, null, null, 200, 28.74], [null, 'Son: Doscientos 00/100'], [2, 'Tinglado', 'm2', 5, 10, 'Diez', 50, 7.18]]);
+  ok(!z.enDolares && Math.abs(z.totalRecalculado - 200) < 0.005, 'la columna aparte «En $US.» no convierte el presupuesto: ' + z.totalRecalculado);
+  ok(deMod() === 'M01 - OBRA GRUESA:1' && z.totalOrigen === 200, '«Prec.Unit.» y «>» se entienden; el total es el de Bs');
+  ok(/otro presupuesto debajo del total, con 1/.test(z.avisos.join(' ')), 'avisa que hay otro presupuesto debajo del total');
+
   console.log('== No es un presupuesto ==');
   let error = '';
   try { await I.importar(M, [{ nombre: 'x.xlsx', datos: XLSX.libro([new XLSX.Hoja('Hoja1').fila([T('hola')])]) }]); }
   catch (e) { error = e.message; }
   ok(/No se reconoce el formato/.test(error), 'un Excel cualquiera se rechaza con un mensaje claro');
+  ok(/«Hoja1»: no tiene una fila de encabezados/.test(error), 'y dice qué se vio en la hoja y qué falta');
 
   /* ---------------- casos reales ---------------- */
   const lista = path.join(__dirname, 'casos-reales.local.json');
   const casos = fs.existsSync(lista) ? (JSON.parse(fs.readFileSync(lista, 'utf8')).importarExcel || []) : [];
   if (!casos.length) console.log('== Casos reales: omitidos (sin «importarExcel» en casos-reales.local.json) ==');
   for (const c of casos) {
-    const d = path.join(dir, c.dir);
+    const d = path.resolve(dir, c.dir || c.archivo);
+    c.dir = c.dir || path.basename(c.archivo);
     if (!fs.existsSync(d)) { console.log('  –  ' + c.dir + ': no está, se omite'); continue; }
-    const arch = fs.readdirSync(d).filter(f => /\.xlsx?$/i.test(f)).map(f => ({ nombre: f, datos: fs.readFileSync(path.join(d, f)) }));
+    const arch = c.archivo ? [{ nombre: path.basename(d), datos: fs.readFileSync(d) }] : fs.readdirSync(d).filter(f => /\.xlsx?$/i.test(f)).map(f => ({ nombre: f, datos: fs.readFileSync(path.join(d, f)) }));
     const x = (await I.importar(M, arch)).resumen;
     console.log('== ' + c.dir + ' (' + x.formato + ') ==');
     ok(x.formato === c.formato, 'formato ' + x.formato);
-    ok(x.items === c.items && x.sinApu.length === 0, `${x.items} ítems, todos con análisis`);
+    ok(x.items === c.items && x.sinApu.length === (c.sinApu || 0), `${x.items} ítems, ${x.sinApu.length} sin análisis`);
     ok(Math.abs(x.totalRecalculado - c.total) < 0.005, `total ${x.totalRecalculado} (esperado ${c.total})`);
     ok(x.deArchivo.length === c.deArchivo, `${x.deArchivo.length} ítem(s) con el P.U. del archivo (esperado ${c.deArchivo})`);
     if (c.incoherentes !== undefined) ok(x.incoherentes.length === c.incoherentes, `${x.incoherentes.length} análisis que no suman su total`);

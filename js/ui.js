@@ -2881,15 +2881,16 @@
           <div class="aviso-caja" style="flex:1;min-width:240px;margin:0">
             <b>1. Importar el Excel</b>
             <p class="mini" style="margin:4px 0">Sin inteligencia artificial. Elija <b>todos</b> los archivos de la obra
-            juntos (.xls o .xlsx): el presupuesto general y los análisis de precios unitarios; los desgloses de insumos
+            juntos (.xls, .xlsx o .xlsm): el presupuesto general y los análisis de precios unitarios; los desgloses de insumos
             si los tiene. OpenBOQ reconoce los formatos más comunes (el Excel que exporta PRESCOM, una hoja por ítem,
-            hojas de «Actividad», secciones (A) a (G), en Bs o en dólares) y le dice qué no cuadra.</p>
+            hojas de «Actividad», secciones (A) a (G), el que exporta OpenBOQ y otros parecidos, en Bs o en dólares) y le
+            dice qué no cuadra. Con solo los análisis, sin presupuesto general, también.</p>
           </div>
           <div class="aviso-caja" style="flex:1;min-width:240px;margin:0">
             <b>2. Usar una IA (MCP)</b>
             <p class="mini" style="margin:4px 0">Si el formato no se reconoce, o quiere armar el presupuesto
             conversando: una IA usa OpenBOQ, y el motor de OpenBOQ calcula. Puede ser una gratuita.
-            Le mostramos cómo conectarla.</p>
+            Le mostramos cómo conectar cada una, paso a paso.</p>
           </div>
         </div>`,
         [['Cancelar', null, 'sec'],
@@ -2898,11 +2899,18 @@
            confirmarDescartar('Importar un presupuesto desde Excel', () => $('#fileExcel').click()), 80)]]);
     },
     ayudaMcp() {
+      if (typeof METRICAS !== 'undefined') METRICAS.accion('ayudaMcp');   // se llama desde una ventana, no por data-acc
       modal('Usar OpenBOQ con una IA (MCP)', typeof AYUDA_MCP !== 'undefined' ? AYUDA_MCP.html(esc)
         : `<p>Una IA puede usar OpenBOQ por MCP: el servidor está en la carpeta <code>mcp/</code> del código de
            OpenBOQ, con las instrucciones en su LEEME.</p>`,
         [['Cerrar', null, 'sec']]);
-      $('#overlay').classList.add('ancho');
+      if (typeof AYUDA_MCP !== 'undefined' && AYUDA_MCP.activar) {
+        /* un contenedor propio: #modalCuerpo se reusa y acumularía escuchas */
+        const c = $('#modalCuerpo'), caja = document.createElement('div');
+        while (c.firstChild) caja.appendChild(c.firstChild);
+        c.appendChild(caja);
+        AYUDA_MCP.activar(caja, esc);
+      }
     },
     importarSueltos() {
       confirmarDescartar('Importar archivos sueltos', () => ACC.importarSueltosPaso2());

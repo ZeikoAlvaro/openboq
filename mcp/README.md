@@ -36,9 +36,30 @@ En la configuración de servidores MCP de su programa de IA, agregue:
 }
 ```
 
+Ese bloque sirve en casi todos. Los que se conectan de otra forma (cambie la ruta por la suya):
+
+| Programa | Cómo |
+|---|---|
+| Gemini CLI | `gemini mcp add -s user openboq node "C:/ruta/openboq/mcp/local.mjs"` |
+| Codex CLI (OpenAI) | `codex mcp add openboq -- node "C:/ruta/openboq/mcp/local.mjs"` |
+| Hermes Agent | `hermes mcp add openboq --command node --args "C:/ruta/openboq/mcp/local.mjs"` |
+| OpenCode 2 | `opencode mcp add openboq --global -- node "C:/ruta/openboq/mcp/local.mjs"` |
+
 Sirve cualquier programa que acepte servidores MCP **locales** (por `stdio`), de escritorio o de consola.
 Hay opciones gratuitas. Dentro de la aplicación, *HERRAMIENTAS → Importar presupuesto desde Excel →
-Usar una IA (MCP)* muestra el paso a paso con ejemplos.
+Usar una IA (MCP)* muestra el paso a paso de cada programa, con la ruta de su computadora ya puesta.
+
+## Sin inteligencia artificial
+
+Para pasar presupuestos de Excel a OpenBOQ no hace falta ninguna IA. Por consola, muchas obras juntas:
+
+```
+node convertir.mjs "C:/Obras/MiObra"                    una carpeta = una obra
+node convertir.mjs "C:/Obras" --cada-carpeta --ddp      cada subcarpeta, una obra; también en formato PRESCOM
+```
+
+Deja `MiObra.boq` y `MiObra.informe.txt`, con lo que no cuadra en el Excel. No corrige nada, no manda nada a
+internet y no pisa un archivo que ya exista (salvo con `--pisar`). `--salida=carpeta` escribe en otro lado.
 
 ## Herramientas
 

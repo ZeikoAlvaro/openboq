@@ -113,11 +113,11 @@ export async function crearServidor(opciones) {
   });
 
   server.registerTool('importar_excel', {
-    description: 'Convierte un presupuesto en Excel (.xls o .xlsx) en un proyecto de OpenBOQ, SIN elegir nada: ' +
+    description: 'Convierte un presupuesto en Excel (.xls, .xlsx o .xlsm) en un proyecto de OpenBOQ, SIN elegir nada: ' +
       'lee el presupuesto general (B-1), los análisis de precios unitarios (B-2) y, si vienen, los desgloses de ' +
       'insumos (B-3). Se le pasan TODOS los archivos de la obra juntos (pueden ser uno o varios libros) o la carpeta. ' +
-      'Reconoce el Excel exportado por PRESCOM, el de hojas «Actividad:», el de una hoja por ítem (Formulario B-2) ' +
-      'y el de secciones (A) a (G); si está en dólares lo pasa a bolivianos. Devuelve el proyecto y lo que el ' +
+      'Reconoce el Excel exportado por PRESCOM, el de hojas «Actividad:», el de una hoja por ítem (Formulario B-2), ' +
+      'el de secciones (A) a (G), el que exporta OpenBOQ y otros parecidos; con solo los análisis, sin B-1, también. Si está en dólares lo pasa a bolivianos. Devuelve el proyecto y lo que el ' +
       'evaluador tiene que revisar: precios en Bs copiados como $US, análisis que no suman su total, ítems cuyo ' +
       'análisis no da el precio del archivo. Con «boq» y/o «ddp» deja los archivos escritos en una sola llamada. ' +
       'NO corrija nada por su cuenta: informe los avisos al usuario tal cual.',
@@ -130,7 +130,7 @@ export async function crearServidor(opciones) {
   }, async ({ rutas, carpeta, boq, ddp }) => {
     try {
       let lista = (rutas || []).map(r => path.resolve(r));
-      if (carpeta) lista = lista.concat(fs.readdirSync(carpeta).filter(f => /\.xlsx?$/i.test(f) && !f.startsWith('~$'))
+      if (carpeta) lista = lista.concat(fs.readdirSync(carpeta).filter(f => /\.xls[xm]?$/i.test(f) && !f.startsWith('~$'))
         .map(f => path.join(path.resolve(carpeta), f)));
       if (!lista.length) throw new Error('Indique «rutas» (los Excel de la obra) o «carpeta».');
       const archivos = lista.map(r => ({ nombre: path.basename(r), datos: new Uint8Array(fs.readFileSync(r)) }));
