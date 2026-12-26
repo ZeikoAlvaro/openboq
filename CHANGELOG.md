@@ -5,6 +5,21 @@ La versión en línea siempre es la de <https://openboq.pages.dev>.
 
 ---
 
+## 2.8 · actualización de diciembre 2026
+
+**Base de Datos**
+- Nueva base **BD ACTUALIZADA SEPTIEMBRE 2026**: los 396 análisis de la revista Presupuesto & Construcción
+  N° 83 (septiembre 2026 a febrero 2027), con sus listas de precios. Es la que se ofrece primero; la de
+  agosto sigue disponible. Para llegar a los costos de la revista, herramientas menores va al 6 %.
+
+**Aplicación**
+- **Importar una matriz plana desde Excel**: una sola tabla con descripción y cantidad (código, unidad,
+  precio y módulos si vienen). Los ítems entran sin análisis y su cantidad queda enlazada a los CÓMPUTOS.
+- Los reportes llevan un pie de página editable en lugar del bloque de firmas.
+- El menú «Mover a otro módulo» ya no se sale de la pantalla.
+
+---
+
 ## 2.8 · octubre 2026
 
 **Aplicación**

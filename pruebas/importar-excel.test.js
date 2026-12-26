@@ -111,6 +111,48 @@ function libroDePrueba() {
   it0.comp[0].rend = 3;
   ok(!M.analisis(it0).deArchivo && M.analisis(it0).pu > puPlanilla(ITEMS[0]), 'al editar el análisis manda el cálculo');
 
+  console.log('== Matriz plana: módulos, cantidad 0 y cómputos enlazados ==');
+  const matriz = async (nombre, filas) => {
+    const h = new XLSX.Hoja(nombre);
+    filas.forEach(f => (f.length ? h.fila(f.map(x => (x === null ? null : typeof x === 'number' ? N(x) : T(x)))) : h.blanco()));
+    return (await I.importar(M, [{ nombre: 'matriz.xlsx', datos: XLSX.libro([h]) }])).resumen;
+  };
+  const deMod = () => M.proyecto().modulos.map(m => m.n + ':' + m.items.length).join(' | ');
+  let z = await matriz('Hoja1', [
+    ['MATRIZ DE ACTIVIDADES DE LA OBRA'],
+    ['ÍTEM', 'DESCRIPCIÓN', 'UNIDAD', 'CANTIDAD', 'PRECIO UNITARIO', 'TOTAL'],
+    [null, 'OBRAS PRELIMINARES'],
+    [1, 'Instalación de faenas', 'glb', 1, 1500.5, 1500.5],
+    [2, 'Replanteo', 'm2', 250.125, 4, 1000.5],
+    [null, 'SUBTOTAL', null, null, null, 2501],
+    ['OBRA GRUESA'],
+    [3, 'Punto de apoyo', 'pto', 0, 80, 0],
+    [4, 'Zapatas H21', 'm3', 12, 1200, 14400],
+    [null, 'TOTAL GENERAL', null, null, null, 16901]]);
+  ok(z.formato === 'matriz' && z.items === 4, 'formato matriz, cuatro ítems');
+  ok(deMod() === 'OBRAS PRELIMINARES:2 | OBRA GRUESA:2', 'conserva los módulos: ' + deMod());
+  let its = M.proyecto().modulos.flatMap(m => m.items);
+  ok(its[0].desc === 'Instalación de faenas' && its[0].cod === '1', 'la columna ÍTEM es el código, no la descripción');
+  ok(its[2].cant === 0 && z.avisos.some(a => /mayor a cero/.test(a) && /Punto de apoyo/.test(a)), 'el ítem con cantidad 0 entra y se avisa');
+  ok(its.every(i => i.matrizPlana === true), 'los ítems quedan marcados para enlazar la cantidad');
+  ok(its.every(i => Math.abs(M.totalComputos(i) - i.cant) <= 0.005001), 'los cómputos dan la cantidad de cada ítem');
+  ok(its[1].cant === 250.125, 'la cantidad conserva sus decimales');
+  ok(Math.abs(z.totalRecalculado - 16901) < 0.005, 'total ' + z.totalRecalculado + ' = 16901');
+  ok(z.deArchivo.length === 0 && z.sinApu.length === 4, 'sin análisis no se dice que el análisis da otro precio');
+  M.deserializar(M.serializar());
+  its = M.proyecto().modulos.flatMap(m => m.items);
+  ok(its.every(i => i.matrizPlana === true && i.computos.length === (i.cant ? 1 : 0)), 'el enlace sobrevive a guardar y abrir');
+
+  z = await matriz('Metrados', [['DESCRIPCIÓN', 'UNIDAD', 'CANTIDAD'], ['Excavación', 'm3', 10], ['Relleno', 'm3', null], ['Cómputo de muros', 'm2', 3]]);
+  ok(z.items === 3 && /precio unitario/.test(z.avisos.join(' ')), 'sin columna de precio también entra, y se avisa');
+  ok(M.proyecto().modulos[0].items[1].cant === 0, 'ítem con unidad y sin cantidad: entra en 0');
+  z = await matriz('Dist', [['DESCRIPCIÓN', 'UNIDAD', 'DISTRITO 1', 'DISTRITO 2', 'CANTIDAD', 'P.U.'], ['Poste', 'pza', 4, 6, 10, 100]]);
+  ok(M.proyecto().modulos[0].items[0].computos.length === 2, 'columnas que suman la cantidad entran como cómputos');
+  z = await matriz('Med', [['DESCRIPCIÓN', 'UNIDAD', 'LARGO', 'ANCHO', 'CANTIDAD'], ['Losa', 'm2', 4, 6, 24]]);
+  ok(M.totalComputos(M.proyecto().modulos[0].items[0]) === 24, 'largo y ancho no se suman como cómputos');
+  z = await matriz('Usd', [['DESCRIPCIÓN', 'UNIDAD', 'CANTIDAD', 'PRECIO UNITARIO ($US)'], ['Losa', 'm2', 2, 10]]);
+  ok(z.enDolares && Math.abs(z.totalRecalculado - 139.2) < 0.005, 'precios en dólares pasan a bolivianos');
+
   console.log('== No es un presupuesto ==');
   let error = '';
   try { await I.importar(M, [{ nombre: 'x.xlsx', datos: XLSX.libro([new XLSX.Hoja('Hoja1').fila([T('hola')])]) }]); }

@@ -1191,13 +1191,14 @@
     const ops = hay
       ? M.BD.bases.map(b => `<option value="${b.id}">${esc(b.n)} (${b.apus.length} ítems)</option>`).join('')
       : '<option value="">— sin Base de Datos cargada —</option>';
-    /* La base que se ofrece primero es la BD ACTUALIZADA AGOSTO 2026 (la más
-       reciente). Si el usuario ya había elegido otra, se respeta al rellenar. */
+    /* La base que se ofrece primero es la BD ACTUALIZADA SEPTIEMBRE 2026 (la
+       revista P&C N° 83, la más reciente) y, si no está, la de agosto. Si el usuario ya había elegido otra, se respeta al rellenar. */
     const previa = $('#selBase').value;
     $('#selBase').innerHTML = ops;
     $('#selBaseFiltro').innerHTML = ops;
     if (hay) {
       const pref = M.BD.bases.find(b => String(b.id) === previa) ||
+        M.BD.bases.find(b => /SEPTIEMBRE\s*2026/i.test(b.n)) ||
         M.BD.bases.find(b => /AGOSTO\s*2026/i.test(b.n)) || M.BD.bases[0];
       $('#selBase').value = $('#selBaseFiltro').value = pref.id;
       baseSelId = pref.id;
@@ -1346,7 +1347,7 @@
         <td class="c-desc"><input class="txt" data-campo="desc" readonly tabindex="-1" title="${esc(it.desc)}" value="${esc(it.desc)}"><button
           class="b-itm" type="button" data-itm="${it.id}" title="Opciones del ítem" aria-label="Opciones del ítem" aria-haspopup="menu">▾</button></td>
         <td><input class="txt" data-campo="und" list="lUnidades" value="${esc(it.und)}" style="text-align:center"></td>
-        <td><input type="number" step="any" data-campo="cant" value="${it.cant}"></td>
+        <td><input type="number" step="any" data-campo="cant" value="${it.cant}"${cantEnlazada(it)}></td>
         <td class="num">${M.fmt(M.conv(a.pu))}</td>
         <td class="num"><b>${M.fmt(M.conv(M.parcialGeneral(it)))}</b></td>
         <td class="num">${M.fmt(M.conv(a.mat * it.cant))}</td>
@@ -1470,7 +1471,7 @@
     const oficial = M.formatoEsOficial();
     let h = `<div class="encab"><h2>${esc(it.desc)}</h2><div class="rej-datos">
       <div><label>Unidad</label><input data-b2="und" list="lUnidades" value="${esc(it.und)}" style="width:100%"></div>
-      <div><label>Cantidad</label><input data-b2="cant" type="number" step="any" value="${it.cant}" style="width:100%"></div>
+      <div><label>Cantidad</label><input data-b2="cant" type="number" step="any" value="${it.cant}"${cantEnlazada(it) || ' style="width:100%"'}></div>
       <div><label>Código</label><input data-b2="cod" value="${esc(it.cod || '')}" style="width:100%"></div>
       <div><label>Moneda</label><input value="${esc(P.moneda)}" disabled style="width:100%"></div>
       </div></div>`;
@@ -1876,6 +1877,19 @@
   }
 
   /* ===================== VISTA CÓMPUTOS ===================== */
+  /* Ítems importados de una matriz plana: la cantidad no se escribe, sale de
+     los cómputos. Devuelve true si el ítem es de esos. La cantidad del Excel
+     puede traer más de dos decimales: mientras los cómputos la expliquen, no
+     se redondea. */
+  function cantDeComputos(it) {
+    if (!it.matrizPlana) return false;
+    const t = M.totalComputos(it);
+    if (Math.abs((Number(it.cant) || 0) - t) > 0.005001) it.cant = t;
+    return true;
+  }
+  const cantEnlazada = it => (it.matrizPlana
+    ? ' readonly tabindex="-1" style="opacity:.65" title="La cantidad sale de los CÓMPUTOS de este ítem"' : '');
+
   function renderComputos() {
     const it = M.getItem($('#selItemComputo').value);
     const c = $('#cuerpoComputos');
@@ -2328,6 +2342,20 @@
     const rd = d.getBoundingClientRect();
     if (rd.bottom > window.innerHeight - 4) d.style.top = Math.max(4, r.top - rd.height) + 'px';
     if (rd.right + 220 > window.innerWidth) d.classList.add('sub-izq');
+    /* Ajustar submenu "Mover a otro módulo" para que no se salga por abajo */
+    const padre = d.querySelector('.padre');
+    if (padre) {
+      const submenu = padre.querySelector('.submenu');
+      if (submenu) {
+        const padreRect = padre.getBoundingClientRect();
+        const espacioAbajo = window.innerHeight - padreRect.bottom;
+        const espacioArriba = padreRect.top;
+        if (espacioAbajo < 200 && espacioArriba > espacioAbajo) {
+          submenu.style.top = 'auto';
+          submenu.style.bottom = '0';
+        }
+      }
+    }
     bt.classList.add('abierto');
     /* se cierra solo al alejar el mouse del botón y del menú */
     const quedar = () => clearTimeout(tMenuItem);
@@ -2351,6 +2379,9 @@
     d.style.left = Math.min(r.left, window.innerWidth - 234) + 'px';
     d.style.top = r.bottom + 'px';
     document.body.appendChild(d);
+    /* que no se salga por abajo */
+    const rd = d.getBoundingClientRect();
+    if (rd.bottom > window.innerHeight - 4) d.style.top = Math.max(4, r.top - rd.height) + 'px';
   }
   function itemAOtroModulo(arg, mover) {
     const [id, dest] = String(arg || '').split('|');
@@ -3544,7 +3575,9 @@
       const it = M.getItem($('#selItemComputo').value);
       if (!it) return alert('Seleccione un ítem.');
       it.computos.push({ d: '', n: 1, l: '', a: '', h: '', ar: '', vo: '' });
-      probando('computos'); renderComputos(); irVista('computos');
+      probando('computos');
+      if (cantDeComputos(it)) render();
+      renderComputos(); irVista('computos');
     },
     aplicarComputo() {
       const it = M.getItem($('#selItemComputo').value);
@@ -5390,13 +5423,21 @@
       const row = it.computos[+t.dataset.comp]; if (!row) return;
       probando('computos');
       row[t.dataset.c] = t.dataset.c === 'd' ? t.value : (t.value === '' ? '' : Number(t.value));
-      clearTimeout(tCo); tCo = setTimeout(() => { const k = clave(document.activeElement); renderComputos(); restaurar(k); }, 420);
+      cantDeComputos(it);
+      clearTimeout(tCo); tCo = setTimeout(() => {
+        const k = clave(document.activeElement);
+        if (it.matrizPlana) render();
+        renderComputos();
+        restaurar(k);
+      }, 420);
     });
     $('#cuerpoComputos').addEventListener('click', e => {
       const d = e.target.closest('[data-delcomp]'); if (!d) return;
       const it = M.getItem($('#selItemComputo').value); if (!it) return;
       probando('computos');
-      it.computos.splice(+d.dataset.delcomp, 1); renderComputos();
+      it.computos.splice(+d.dataset.delcomp, 1);
+      if (cantDeComputos(it)) render();
+      renderComputos();
     });
 
     // recursos: trenes de trabajo

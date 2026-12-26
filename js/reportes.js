@@ -94,6 +94,22 @@ const REP = (() => {
   }
   const membreteHTML = () => membrete().split(SALTO).map((l, i) => i ? esc(l) : '<b>' + esc(l) + '</b>').join('<br>');
 
+  /* ---------------- pie de página editable ----------------
+     Permite al usuario definir los campos "Elaborado / Revisado / Aprobado"
+     y mantener "Generado con OpenBOQ" sin la hora. Se guarda en localStorage. */
+  const CLAVE_PIE = 'openboq_pie';
+  const PIE_DEF = ['Elaborado por:'].join(SALTO);
+  function pie(nuevo) {
+    try {
+      if (nuevo !== undefined) {
+        const t = String(nuevo).split(SALTO).map(x => x.trim()).filter(Boolean).slice(0, 6).join(SALTO);
+        if (t && t !== PIE_DEF) localStorage.setItem(CLAVE_PIE, t); else localStorage.removeItem(CLAVE_PIE);
+      }
+      return localStorage.getItem(CLAVE_PIE) || PIE_DEF;
+    } catch (e) { return PIE_DEF; }
+  }
+  const pieHTML = () => pie().split(SALTO).map(l => esc(l)).join('<br>');
+
   function cabecera(titulo) {
     const P = MOTOR.proyecto();
     const lugar = P.ubicacion ? '&nbsp;&nbsp;&nbsp;Lugar: ' + esc(P.ubicacion) : '';
@@ -109,6 +125,7 @@ const REP = (() => {
       con onclick en el HTML— porque la ventana hereda la política de
       seguridad de la aplicación, que no deja correr código escrito adentro. */
   function abrir(titulo, html) {
+    const P = MOTOR.proyecto();
     const w = window.open('', '_blank');
     if (!w) { alert('El navegador bloqueó la ventana emergente. Habilite las ventanas emergentes para este archivo.'); return; }
     const cab = CAB !== null ? cabecera(CAB) : '';
@@ -119,12 +136,12 @@ const REP = (() => {
       '<label>Hoja <select id="repHoja"><option value="letter">Carta</option><option value="A4">A4</option>' +
       '<option value="legal">Oficio</option></select></label>' +
       '<button id="repMembrete">Encabezado</button>' +
+      '<button id="repPie">Pie de página</button>' +
       '<button id="repImprimir">Imprimir</button><button class="pri" id="repPdf">Guardar en PDF</button>' +
       '<button id="repCerrar">Cerrar</button></div>' +
       '<div class="papel" data-hoja="letter"><table class="marco"><thead><tr><td>' + cab + '</td></tr></thead>' +
       '<tbody><tr><td>' + html + '</td></tr></tbody>' +
-      '<tfoot><tr><td><div class="pie">Generado con OpenBOQ · ' + new Date().toLocaleString('es-BO') +
-      '</div></td></tr></tfoot></table></div></body></html>');
+      '<tfoot><tr><td><div class="pie">' + pieHTML() + '<br>Generado con OpenBOQ</div></td></tr></tfoot></table></div></body></html>');
     w.document.close();
     const d = w.document;
     if (typeof d.getElementById !== 'function') return;
@@ -163,6 +180,25 @@ const REP = (() => {
       caja.querySelector('[data-m="def"]').addEventListener('click', () => { membrete(''); poner(); caja.remove(); });
       ta.focus();
     });
+    /* editar el pie de página sin salir del reporte */
+    if ($d('repPie')) $d('repPie').addEventListener('click', () => {
+      let caja = $d('cajaPie');
+      if (caja) { caja.remove(); return; }
+      caja = d.createElement('div');
+      caja.id = 'cajaPie'; caja.className = 'aviso-pdf';
+      caja.innerHTML = '<b>Pie de página de sus reportes</b><br><span style="font-size:11px">Hasta 6 líneas: "Elaborado por", "Revisado por", "Aprobado por", etc. ' +
+        'Se guarda en este navegador. "Generado con OpenBOQ" se mantiene automáticamente.</span>' +
+        '<textarea rows="5" style="width:100%;margin:6px 0;font:12px Arial"></textarea>' +
+        '<div style="display:flex;gap:6px;justify-content:flex-end"><button data-p="def">Volver al de OpenBOQ</button>' +
+        '<button data-p="ok" style="background:#1a4b8c;color:#fff;border:0;padding:4px 10px">Guardar</button></div>';
+      d.body.appendChild(caja);
+      const ta = caja.querySelector('textarea');
+      ta.value = pie();
+      const poner = () => d.querySelectorAll('.pie').forEach(c => { c.innerHTML = pieHTML() + '<br>Generado con OpenBOQ'; });
+      caja.querySelector('[data-p="ok"]').addEventListener('click', () => { pie(ta.value); poner(); caja.remove(); });
+      caja.querySelector('[data-p="def"]').addEventListener('click', () => { pie(''); poner(); caja.remove(); });
+      ta.focus();
+    });
     if ($d('repHoja')) $d('repHoja').addEventListener('change', e => {
       $d('tamHoja').textContent = '@page{size:' + e.target.value + '}';
       d.querySelector('.papel').dataset.hoja = e.target.value;
@@ -191,7 +227,6 @@ const REP = (() => {
   }
 
   const f = (v, d) => MOTOR.fmt(MOTOR.conv(v), d);
-  const firmas = () => '<div class="firmas"><div>Elaborado por</div><div>Revisado por</div><div>Aprobado por</div></div>';
 
   /* ---------------- B-1 · PRESUPUESTO GENERAL ---------------- */
   function b1() {
@@ -219,7 +254,7 @@ const REP = (() => {
       '<td class="n">' + f(gran) + '</td></tr></tfoot></table>';
     h += '<p style="font-size:10px"><b>Son:</b> ' + literal(MOTOR.conv(gran)) + ' ' +
       (P.moneda === 'Bs' ? 'BOLIVIANOS' : 'DÓLARES AMERICANOS') + '.</p>';
-    h += firmas();
+    
     abrir('B-1 Presupuesto general', h);
   }
 
@@ -368,7 +403,7 @@ const REP = (() => {
       });
       h += '</tbody></table>';
     });
-    h += firmas();
+    
     abrir('B-3 Precios elementales', h);
   }
 
@@ -448,7 +483,7 @@ const REP = (() => {
     });
     h += '</tbody><tfoot><tr class="tot"><td colspan="3" class="n">TOTAL</td><td class="n">' + f(tot) +
       '</td><td class="n">100.00</td></tr></tfoot></table>';
-    h += firmas();
+    
     abrir('Resumen por módulos', h);
   }
 
@@ -486,7 +521,7 @@ const REP = (() => {
       '<td class="n">' + f(ex.redondeo) + '</td><td class="n">' + pc(ex.redondeo) + '</td></tr>' +
       '<tr><td></td><td colspan="2">Total presupuesto:</td><td class="n">' + f(ex.total) + '</td><td class="n">100.00</td></tr>' +
       '</tfoot></table>';
-    h += firmas();
+    
     abrir('Resumen general por parámetro', h);
   }
 
@@ -591,7 +626,7 @@ const REP = (() => {
       'menores. El IVA de la mano de obra (' + f(t.iva) + ') es un impuesto y va en los costos indirectos. Con el criterio ' +
       'del Formulario B-2, que lo deja dentro de la mano de obra, el costo directo sería ' + f(CD + t.iva) +
       ' (el «subtotal» de los análisis).</p>';
-    h += firmas();
+    
     abrir('Resumen de costos directos', h);
   }
 
@@ -655,7 +690,7 @@ const REP = (() => {
       'IVA de la mano de obra—. Rangos referenciales usuales en Bolivia: gastos generales 10–18 % y utilidad 5–10 % (tasa ' +
       'aplicada); impuestos 4–5 % y total de indirectos 19–33 %, sobre el costo directo. Son orientativos: cada proyecto ' +
       'justifica los suyos.</p>';
-    h += firmas();
+    
     abrir('Resumen de costos indirectos', h);
   }
 

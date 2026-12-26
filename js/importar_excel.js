@@ -23,6 +23,10 @@
                  con secciones 1.- a 7.-, equipo con % productivo y precio
                  improductivo, y actividades complementarias.
 
+   · «matriz»    una sola tabla con descripción y cantidad (unidad, precio y
+                 módulos si vienen), sin análisis. Los ítems entran sin
+                 composición y con la cantidad enlazada a los cómputos.
+
    Lo que no se inventa: si un análisis no suma lo que dice su propio total
    (faltan filas), se avisa y se conserva el P.U. del archivo. No se agregan
    insumos que el archivo no trae.
@@ -119,7 +123,51 @@ const IMPORTAR_EXCEL = (() => {
     if (tiene(/^Item:\s/i) && tiene(/^Insumo\/Par/i)) return 'prescom';
     if (hs.some(esHojaDeItem)) return 'hoja';
     if (hs.some(esHojaLetras)) return 'letras';
+    if (hs.some(esMatrizPlana)) return 'matriz';
     return null;
+  }
+
+  /* MATRIZ PLANA: una tabla con descripción y cantidad; el código, la unidad
+     y el precio son opcionales. Es lo último que se prueba, porque casi
+     cualquier planilla de obra tiene esas dos columnas. */
+  const REQ_MATRIZ = {
+    cod: /^(ITEM|N|NO|NRO|COD|CODIGO)$/,
+    d: /DESCRIP|ACTIVIDAD|CONCEPTO|PARTIDA|NOMBRE/,
+    u: /^(U|UM|UND|UNID|UNIDAD|UNIT)$/,
+    cant: /CANT/,
+    pu: /UNITARIO|PRECIO UNIT|^P ?U( |$)/,
+    parcial: /PARCIAL|TOTAL|IMPORTE/
+  };
+
+  /** Encabezado de la matriz. Cada columna sirve para una sola cosa y manda
+      lo que dice la propia fila; la de arriba solo completa lo que falta
+      (si no, el título de la hoja se toma por encabezado). */
+  function encabezadoMatriz(h) {
+    for (let r = 0; r < Math.min(h.filas.length, 40); r++) {
+      const propia = textos(h.filas[r]).map(clave), arriba = textos(h.filas[r - 1]).map(clave);
+      const col = {}, usada = new Set();
+      const buscar = titulo => {
+        for (const k in REQ_MATRIZ) {
+          if (col[k] !== undefined) continue;
+          const c = titulo.findIndex((t, i) => t && !usada.has(i) && REQ_MATRIZ[k].test(t));
+          if (c >= 0) { col[k] = c; usada.add(c); }
+        }
+      };
+      buscar(propia);
+      if (!usada.size) continue;
+      buscar(propia.map((t, i) => (arriba[i] ? arriba[i] + ' ' + t : t)));
+      /* «ÍTEM | CANTIDAD»: sin otra columna de texto, el ítem es la descripción */
+      if (col.d === undefined && col.cod !== undefined) { col.d = col.cod; delete col.cod; }
+      if (col.d === undefined || col.cant === undefined) continue;
+      const t = textos(h.filas[r]), t0 = textos(h.filas[r - 1]);
+      return { fila: r, col, titulos: Array.from({ length: Math.max(t.length, t0.length) }, (_, i) => t[i] || t0[i] || '') };
+    }
+    return null;
+  }
+
+  function esMatrizPlana(h) {
+    const e = encabezadoMatriz(h);
+    return !!e && h.filas.slice(e.fila + 1).some(f => f && tx(f[e.col.d]) && isFinite(num(f[e.col.cant])));
   }
 
   /** Una hoja por análisis, como el Formulario B-2 del DBC: «Ítem: …» arriba
@@ -172,7 +220,9 @@ const IMPORTAR_EXCEL = (() => {
     return titulo ? e : null;
   }
 
-  function leerB1(h, e, coma) {
+  /** `matriz`: planilla sin formato de B-1. La unidad puede faltar y el título
+      del módulo puede estar en cualquier columna. */
+  function leerB1(h, e, coma, matriz) {
     const { col } = e;
     /* columnas con título entre la unidad y la cantidad total (DISTRITO 1,
        TRAMO A…): son los cómputos del ítem y entran como filas de cómputo */
@@ -187,8 +237,8 @@ const IMPORTAR_EXCEL = (() => {
       const f = h.filas[r] || [];
       const cc = col.cod !== undefined ? f[col.cod] : null;
       const cod = cc && cc.t === 'n' ? codigo(cc.v) : tx(cc);
-      const d = tx(f[col.d]);
-      const u = col.u !== undefined ? tx(f[col.u]) : '';
+      let d = tx(f[col.d]);
+      let u = col.u !== undefined ? tx(f[col.u]) : '';
       const pu = num(f[col.pu], coma);
       const k = clave(d);
       /* el total del proyecto cierra la tabla: abajo suele haber otro cuadro.
@@ -207,6 +257,20 @@ const IMPORTAR_EXCEL = (() => {
         }
         break;
       }
+      if (matriz) {
+        const hayCant = isFinite(num(f[col.cant])), hayTexto = textos(f).filter(Boolean);
+        if (/^(SUB ?TOTAL|TOTAL)\b/.test(kFila)) continue;
+        if (!d && !u && !hayCant && !isFinite(pu) && hayTexto.length === 1 && !/^[\d.,]+$/.test(hayTexto[0])) {
+          nuevoMod(hayTexto[0]);               // título fuera de la columna de descripción
+          continue;
+        }
+        if (d && !u && (hayCant || isFinite(pu))) u = 'glb';
+        else if (d && u && !hayCant && !isFinite(pu)) {
+          if (!mod) nuevoMod('MÓDULO # 1');    // ítem sin metrar: entra con cantidad 0
+          mod.items.push({ cod, d, u, cant: 0, pu: 0, parcial: NaN, computos: [] });
+          continue;
+        }
+      }
       if (!d || /^(SUB ?TOTAL|TOTAL)\b/.test(k)) continue;
       if (u && (isFinite(pu) || isFinite(num(f[col.cant], coma)))) {
         if (!mod) nuevoMod('MÓDULO # 1');
@@ -223,6 +287,28 @@ const IMPORTAR_EXCEL = (() => {
       }
     }
     return { modulos: modulos.filter(m => m.items.length), total, totalBs, enDolares };
+  }
+
+  /* =====================================================================
+     MATRIZ PLANA — descripción y cantidad; unidad y precio, si vienen
+     ---------------------------------------------------------------------
+     Se lee igual que un B-1 (módulos, totales, dólares). Cambia una cosa: la
+     cantidad queda enlazada a los cómputos del ítem, así que cada uno entra
+     con una fila de cómputo que da la cantidad del archivo.
+     ===================================================================== */
+  function leerMatriz(h) {
+    const e = encabezadoMatriz(h);
+    if (!e) return null;
+    const b = leerB1(h, e, false, true);
+    b.modulos.forEach(m => m.items.forEach(it => {
+      it.matrizPlana = true;
+      /* las columnas entre la unidad y la cantidad solo son cómputos si suman
+         la cantidad (podrían ser largo, ancho y alto) */
+      const suma = it.computos.reduce((s, c) => s + c.n, 0);
+      if (!it.computos.length || Math.abs(suma - it.cant) > 0.005)
+        it.computos = it.cant ? [{ d: 'Cantidad del Excel', n: it.cant }] : [];
+    }));
+    return b.modulos.length ? b : null;
   }
 
   /** Cabecera del proyecto (Proyecto:, Cliente:, Lugar:, Fecha:, Tipo de cambio / TC:). */
@@ -582,6 +668,8 @@ const IMPORTAR_EXCEL = (() => {
         'regional): se leyeron según los decimales de cada celda.');
     } else if (formato === 'letras') {
       hs.filter(esHojaLetras).forEach(h => { apus = apus.concat(leerApusLetras(h)); });
+    } else if (formato === 'matriz') {
+      /* sin análisis: la propia hoja es el presupuesto (se lee más abajo) */
     } else {
       hs.filter(h => h.filas.some(f => RE_INICIO.test(tx((f || [])[0]))))
         .forEach(h => { apus = apus.concat(leerApusSecciones(h)); });
@@ -598,94 +686,119 @@ const IMPORTAR_EXCEL = (() => {
       if (tcHoja) break;
     }
 
-    /* B-1: la hoja que tenga título de presupuesto y columnas de ítems. Si
-       hay varias (general, por distrito, media y baja tensión), la GENERAL */
-    const esApu = h => h.filas.some(f => filaTiene(f, /^(Item|[IÍ]tem|Actividad):\s/i)) || esHojaLetras(h);
-    const candidatas = hs.filter(h => !esApu(h))
-      .map(h => ({ h, e: esHojaB1(h) })).filter(x => x.e)
-      .filter(x => !tipoB3(x.h) || /PRES/i.test(x.h.n) || buscarEnHoja(x.h, /Presupuesto general/i, 5));
-    const parcialHoja = x => /MEDIA|BAJA|DISTRITO|MATERIAL|M\.?O\b|RESUMEN/i.test(x.h.n);
-    const elegida = candidatas.find(x => /GRAL|GENERAL/i.test(x.h.n) && !parcialHoja(x)) ||
-      candidatas.find(x => /GRAL|GENERAL/i.test(buscarEnHoja(x.h, /PRESUPUESTO/i, x.e.fila + 1)) && !parcialHoja(x)) ||
-      candidatas.find(x => !parcialHoja(x)) || candidatas[0];
-    let b1 = null, hB1 = null;
-    if (elegida) { b1 = leerB1(elegida.h, elegida.e, coma); hB1 = elegida.h; }
-    if (!b1 || !b1.modulos.length) throw new Error('No se encontró el presupuesto general (B-1): una hoja con ' +
-      'columnas de descripción, unidad, cantidad y precio unitario.');
+    let b1 = null, hB1 = null, b3 = [];
+    let libres, items, sinPareja, porParecido;
 
-    /* B-3, si viene: solo para controlar */
-    const b3 = [];
-    hs.forEach(h => {
-      if (h === hB1 || esApu(h) || candidatas.some(x => x.h === h)) return;
-      const l = leerB3(h, coma); if (l) b3.push(...l);
-    });
+    if (formato === 'matriz') {
+      /* si hay varias tablas, la que tiene más ítems; las otras se avisan */
+      const cuantos = m => m.modulos.reduce((t, x) => t + x.items.length, 0);
+      const tablas = hs.filter(esMatrizPlana).map(h => ({ h, m: leerMatriz(h) })).filter(x => x.m)
+        .sort((x, y) => cuantos(y.m) - cuantos(x.m));
+      if (!tablas.length) throw new Error('No se encontró una tabla con ítems: hacen falta las columnas de ' +
+        'descripción y cantidad.');
+      b1 = tablas[0].m; hB1 = tablas[0].h;
+      if (tablas.length > 1) avisos.push('Se importó solo la hoja «' + hB1.n + '». También tienen ítems y NO se ' +
+        'trajeron: ' + tablas.slice(1).map(x => '«' + x.h.n + '» (' + cuantos(x.m) + ')').join(', ') + '.');
+      params = {};                             // los porcentajes quedan los del proyecto nuevo
+      libres = []; porParecido = [];
+      items = b1.modulos.flatMap(m => m.items);
+      sinPareja = items.slice();
+      const lista = l => l.slice(0, 8).map(x => '«' + x.d + '»').join(', ') + (l.length > 8 ? ' y ' + (l.length - 8) + ' más' : '');
+      avisos.push(items.length + ' ítem(s) entran sin análisis de precios unitarios (matriz plana). Su cantidad ' +
+        'sale de los CÓMPUTOS.');
+      const cero = items.filter(x => !(x.cant > 0)), sinPrecio = items.filter(x => !(x.pu > 0));
+      if (cero.length) avisos.push(cero.length + ' ítem(s) no tienen cantidad mayor a cero en el archivo: ' + lista(cero) + '.');
+      if (sinPrecio.length) avisos.push(sinPrecio.length + ' ítem(s) no tienen precio unitario en el archivo y quedan en 0' +
+        (sinPrecio.length === items.length ? '.' : ': ' + lista(sinPrecio) + '.'));
+    } else {
+      /* B-1: la hoja que tenga título de presupuesto y columnas de ítems. Si
+         hay varias (general, por distrito, media y baja tensión), la GENERAL */
+      const esApu = h => h.filas.some(f => filaTiene(f, /^(Item|[IÍ]tem|Actividad):\s/i)) || esHojaLetras(h);
+      const candidatas = hs.filter(h => !esApu(h))
+        .map(h => ({ h, e: esHojaB1(h) })).filter(x => x.e)
+        .filter(x => !tipoB3(x.h) || /PRES/i.test(x.h.n) || buscarEnHoja(x.h, /Presupuesto general/i, 5));
+      const parcialHoja = x => /MEDIA|BAJA|DISTRITO|MATERIAL|M\.?O\b|RESUMEN/i.test(x.h.n);
+      const elegida = candidatas.find(x => /GRAL|GENERAL/i.test(x.h.n) && !parcialHoja(x)) ||
+        candidatas.find(x => /GRAL|GENERAL/i.test(buscarEnHoja(x.h, /PRESUPUESTO/i, x.e.fila + 1)) && !parcialHoja(x)) ||
+        candidatas.find(x => !parcialHoja(x)) || candidatas[0];
+      if (elegida) { b1 = leerB1(elegida.h, elegida.e, coma); hB1 = elegida.h; }
+      if (!b1 || !b1.modulos.length) throw new Error('No se encontró el presupuesto general (B-1): una hoja con ' +
+        'columnas de descripción, unidad, cantidad y precio unitario.');
 
-    /* porcentajes del proyecto: la hoja de parámetros o, si no hay, los que
-       más se repiten en los análisis */
-    if (!params) {
-      params = {};
-      ['cargas', 'ivaMO', 'herr', 'gg', 'util', 'it'].forEach(k => {
-        const cuenta = {};
-        apus.forEach(a => { if (isFinite(a.pct[k])) cuenta[a.pct[k]] = (cuenta[a.pct[k]] || 0) + 1; });
-        const mejor = Object.keys(cuenta).sort((x, y) => cuenta[y] - cuenta[x])[0];
-        if (mejor !== undefined) params[k] = Number(mejor);
+      /* B-3, si viene: solo para controlar */
+      b3 = [];
+      hs.forEach(h => {
+        if (h === hB1 || esApu(h) || candidatas.some(x => x.h === h)) return;
+        const l = leerB3(h, coma); if (l) b3.push(...l);
       });
-    }
 
-    /* cada ítem del B-1 con su análisis: por código, por descripción y
-       unidad, o por orden si el archivo no deja otra */
-    const libres = apus.slice();
-    const porCod = new Map(), porDesc = new Map();
-    apus.forEach(a => {
-      if (a.cod) { const k = codigo(a.cod); if (!porCod.has(k)) porCod.set(k, []); porCod.get(k).push(a); }
-      const k = clave(a.d) + '|' + clave(a.u);
-      if (!porDesc.has(k)) porDesc.set(k, []); porDesc.get(k).push(a);
-      const k2 = clave(a.d);
-      if (!porDesc.has(k2)) porDesc.set(k2, []); porDesc.get(k2).push(a);
-    });
-    const tomar = lista => {
-      if (!lista) return null;
-      const a = lista.find(x => libres.includes(x));
-      if (a) libres.splice(libres.indexOf(a), 1);
-      return a || null;
-    };
-    const items = b1.modulos.flatMap(m => m.items);
-    const sinPareja = [];
-    /* el código solo, no alcanza: Excel guarda 1.10 como 1.1 y dos ítems
-       pueden quedar con el mismo. Primero código y descripción juntos */
-    items.forEach(it => {
-      const k = clave(it.d);
-      it.apu = (it.cod && tomar((porCod.get(codigo(it.cod)) || []).filter(a => clave(a.d) === k))) ||
-        tomar(porDesc.get(k + '|' + clave(it.u))) || tomar(porDesc.get(k));
-    });
-    items.forEach(it => {
-      if (!it.apu && it.cod) it.apu = tomar(porCod.get(codigo(it.cod)));
-    });
-    /* por parecido: «PLANTADO DE POSTE DE CONCRETO … 11 m.» y «Plantado de
-       Postes de Concreto … 11 m» son el mismo. Palabras en común sobre el
-       total, sin plurales ni artículos; misma unidad y 70 % o más. */
-    const porParecido = [];
-    items.forEach(it => {
-      if (it.apu) return;
-      let mejor = null, max = 0;
-      libres.forEach(a => {
-        if (clave(a.u) && clave(it.u) && clave(a.u).replace(/S$/, '') !== clave(it.u).replace(/S$/, '')) return;
-        const s = parecido(it.d, a.d);
-        if (s > max) { max = s; mejor = a; }
+      /* porcentajes del proyecto: la hoja de parámetros o, si no hay, los que
+         más se repiten en los análisis */
+      if (!params) {
+        params = {};
+        ['cargas', 'ivaMO', 'herr', 'gg', 'util', 'it'].forEach(k => {
+          const cuenta = {};
+          apus.forEach(a => { if (isFinite(a.pct[k])) cuenta[a.pct[k]] = (cuenta[a.pct[k]] || 0) + 1; });
+          const mejor = Object.keys(cuenta).sort((x, y) => cuenta[y] - cuenta[x])[0];
+          if (mejor !== undefined) params[k] = Number(mejor);
+        });
+      }
+
+      /* cada ítem del B-1 con su análisis: por código, por descripción y
+         unidad, o por orden si el archivo no deja otra */
+      libres = apus.slice();
+      const porCod = new Map(), porDesc = new Map();
+      apus.forEach(a => {
+        if (a.cod) { const k = codigo(a.cod); if (!porCod.has(k)) porCod.set(k, []); porCod.get(k).push(a); }
+        const k = clave(a.d) + '|' + clave(a.u);
+        if (!porDesc.has(k)) porDesc.set(k, []); porDesc.get(k).push(a);
+        const k2 = clave(a.d);
+        if (!porDesc.has(k2)) porDesc.set(k2, []); porDesc.get(k2).push(a);
       });
-      if (mejor && max >= 0.7) { it.apu = tomar([mejor]); porParecido.push(`«${it.d}» con «${mejor.d}»`); }
-    });
-    if (porParecido.length) avisos.push(porParecido.length + ' ítem(s) se emparejaron con su análisis por parecido ' +
-      'de la descripción: ' + porParecido.join('; ') + '.');
-    items.forEach(it => { if (!it.apu) sinPareja.push(it); });
-    /* lo que quedó: por orden, si las cantidades cierran */
-    if (sinPareja.length && sinPareja.length === libres.length) {
-      sinPareja.forEach((it, i) => { it.apu = libres[i]; it.porOrden = true; });
-      avisos.push(sinPareja.length + ' ítem(s) se emparejaron con su análisis por orden, porque las descripciones no ' +
-        'coinciden: ' + sinPareja.map(it => `«${it.d}» con «${it.apu.d}»`).join('; ') + '. Conviene revisarlos.');
-    } else if (sinPareja.length) {
-      avisos.push(sinPareja.length + ' ítem(s) del presupuesto no tienen análisis en los archivos: entran con el ' +
-        'precio unitario del archivo y sin composición.');
+      const tomar = lista => {
+        if (!lista) return null;
+        const a = lista.find(x => libres.includes(x));
+        if (a) libres.splice(libres.indexOf(a), 1);
+        return a || null;
+      };
+      items = b1.modulos.flatMap(m => m.items);
+      sinPareja = [];
+      /* el código solo, no alcanza: Excel guarda 1.10 como 1.1 y dos ítems
+         pueden quedar con el mismo. Primero código y descripción juntos */
+      items.forEach(it => {
+        const k = clave(it.d);
+        it.apu = (it.cod && tomar((porCod.get(codigo(it.cod)) || []).filter(a => clave(a.d) === k))) ||
+          tomar(porDesc.get(k + '|' + clave(it.u))) || tomar(porDesc.get(k));
+      });
+      items.forEach(it => {
+        if (!it.apu && it.cod) it.apu = tomar(porCod.get(codigo(it.cod)));
+      });
+      /* por parecido: «PLANTADO DE POSTE DE CONCRETO … 11 m.» y «Plantado de
+         Postes de Concreto … 11 m» son el mismo. Palabras en común sobre el
+         total, sin plurales ni artículos; misma unidad y 70 % o más. */
+      porParecido = [];
+      items.forEach(it => {
+        if (it.apu) return;
+        let mejor = null, max = 0;
+        libres.forEach(a => {
+          if (clave(a.u) && clave(it.u) && clave(a.u).replace(/S$/, '') !== clave(it.u).replace(/S$/, '')) return;
+          const s = parecido(it.d, a.d);
+          if (s > max) { max = s; mejor = a; }
+        });
+        if (mejor && max >= 0.7) { it.apu = tomar([mejor]); porParecido.push(`«${it.d}» con «${mejor.d}»`); }
+      });
+      if (porParecido.length) avisos.push(porParecido.length + ' ítem(s) se emparejaron con su análisis por parecido ' +
+        'de la descripción: ' + porParecido.join('; ') + '.');
+      items.forEach(it => { if (!it.apu) sinPareja.push(it); });
+      /* lo que quedó: por orden, si las cantidades cierran */
+      if (sinPareja.length && sinPareja.length === libres.length) {
+        sinPareja.forEach((it, i) => { it.apu = libres[i]; it.porOrden = true; });
+        avisos.push(sinPareja.length + ' ítem(s) se emparejaron con su análisis por orden, porque las descripciones no ' +
+          'coinciden: ' + sinPareja.map(it => `«${it.d}» con «${it.apu.d}»`).join('; ') + '. Conviene revisarlos.');
+      } else if (sinPareja.length) {
+        avisos.push(sinPareja.length + ' ítem(s) del presupuesto no tienen análisis en los archivos: entran con el ' +
+          'precio unitario del archivo y sin composición.');
+      }
     }
 
     const cab = Object.assign({ tc: tcHoja }, cabecera(hB1), { hojaB1: hB1.n, libroB1: hB1.libro });
@@ -739,6 +852,7 @@ const IMPORTAR_EXCEL = (() => {
         const it = M.importarApuEditado({ cod: x.cod, d: x.d, u: x.u, cant: x.cant, c: comp });
         it.cant = x.cant;                         // 0 es una cantidad válida (ítem sin metrado)
         it.origen = origen;
+        if (x.matrizPlana) it.matrizPlana = true;   // cantidad enlazada a los cómputos (js/ui.js)
         if (x.computos && x.computos.length)
           it.computos = x.computos.map(c => ({ d: c.d, n: c.n, l: '', a: '', h: '', ar: '', vo: '' }));
         if (!a) sinApu.push(x.d);
@@ -792,7 +906,7 @@ const IMPORTAR_EXCEL = (() => {
     P.modulos.forEach(m => m.items.forEach(it => {
       M.fijarPuDeArchivo(it, it._puOrigen);
       const calc = M.r2(M.analisis(it).puCalculado);
-      if (calc === it._puOrigen) return;
+      if (calc === it._puOrigen || !it.comp.length) return;   // sin análisis no hay con qué comparar
       deArchivo.push({ desc: it.desc, cod: it.cod, archivo: it._puOrigen, calculado: calc });
       /* el B-1 dice tipo de cambio veces lo que da el análisis: el precio en
          bolivianos se copió en la columna de dólares (o al revés) */
