@@ -42,6 +42,7 @@
        momento en que el usuario guarda su biblioteca, los dos timestamps lo
        identificarían aunque la tabla de aportes no guarde su nombre. */
     if (hayNube()) {
+      REP.alPedirCuenta(() => NUBE.conectado() ? ACC.driveConectar() : ACC.cuenta());
       const vuelta = NUBE.recogerRedireccion();
       /* 'popup' = esta pestaña ES la ventana de login y se está por cerrar
          sola; no tiene sentido armar nada acá. */
@@ -101,7 +102,7 @@
     }
     /* Si la recarga vino de entrar a la cuenta, el usuario acaba de hacer otra
        cosa y su proyecto nunca estuvo en riesgo: la pantalla estorbaría. */
-    if (!seRecargoPorLogin()) setTimeout(abrirInicio, 250);
+    if (!seRecargoPorLogin()) setTimeout(() => { abrirInicio(); mostrarAviso(); }, 250);
   }
 
   /* ===================== BASE DE DATOS AL DÍA =====================
@@ -367,6 +368,27 @@
   }
   const cerrarInicio = () => $('#inicio').classList.remove('on');
 
+  /* El aviso de la comunidad: una ventana que sale cada vez que se carga la
+     página (pedido de Alvaro). Desde ARCHIVO → Pantalla de inicio no sale. */
+  const baseComunidad = () => M.BD.bases.find(b => /^APORTES COMUNIDAD/i.test(b.n));
+  const avisoAbierto = () => !!$('#avisoComunidad') && !$('#avisoComunidad').hidden;
+  function mostrarAviso() {
+    const a = $('#avisoComunidad');
+    if (!a || !baseComunidad()) return;      // sin catálogo no se anuncia una base que no está
+    a.hidden = false;
+    a.querySelector('.comu-caja').focus();
+  }
+  function cerrarAviso() { $('#avisoComunidad').hidden = true; }
+  function verComunidad() {
+    cerrarAviso();
+    const b = baseComunidad(); if (!b) return;
+    cerrarInicio();
+    $('#buscaBase').value = ''; $('#chkTodasBases').checked = false;
+    $('#selTipoAporte').value = '';
+    $('#selBaseFiltro').value = b.id;
+    irVista('base'); buscarBase();
+  }
+
   /* ---------- la caja de la cuenta, dentro de la pantalla de inicio ----------
      Sin sesión: la invitación a entrar. Con sesión: los diez «Proyecto N» de
      proyectos, que se piden al servidor y se pintan cuando llegan. Si esta
@@ -449,6 +471,10 @@
      su Drive sin saber qué es. */
   const ARCHIVO_BDU = 'Mis bases y cambios.boq';
 
+  /* Las plantillas de los reportes también van a esa carpeta (REP las guarda
+     solas). No son un proyecto: no se listan ni se ofrecen para abrir. */
+  const sinPlantillas = fs => fs.filter(f => !(f.appProperties && f.appProperties.plantillas != null));
+
   /** Nombre del proyecto abierto como archivo de Drive. */
   function nombreDrive() {
     const P = M.proyecto();
@@ -492,7 +518,7 @@
     c.innerHTML = '<p class="mini">Buscando…</p>';
     /* Se lista solo con el token vigente: así no hace falta ninguna ventana
        y esto puede correr sin que haya un clic detrás. */
-    DRIVE.listar().then(fs => {
+    DRIVE.listar().then(sinPlantillas).then(fs => {
       const cc = $('#ctaDrive'); if (!cc) return;
       const filas = !fs.length
         ? '<p class="mini">La carpeta está vacía.</p>'
@@ -612,7 +638,7 @@
         <div style="margin-top:8px"><button class="btn" data-acc="driveConectar">Conectar con mi Drive</button></div>`);
       return;
     }
-    DRIVE.listar().then(fs => {
+    DRIVE.listar().then(sinPlantillas).then(fs => {
       const cc = $('#iniDrive'); if (!cc || !cc.isConnected) return;
       cc.innerHTML = !fs.length
         ? '<span class="mini">Todavía no guardó nada en su Drive.</span>'
@@ -1191,14 +1217,14 @@
     const ops = hay
       ? M.BD.bases.map(b => `<option value="${b.id}">${esc(b.n)} (${b.apus.length} ítems)</option>`).join('')
       : '<option value="">— sin Base de Datos cargada —</option>';
-    /* La base que se ofrece primero es la BD ACTUALIZADA SEPTIEMBRE 2026 (la
-       revista P&C N° 83, la más reciente) y, si no está, la de agosto. Si el usuario ya había elegido otra, se respeta al rellenar. */
+    /* La base que se ofrece primero es BASE ENERO 2027 (la revista
+       P&C N° 83, sep-2026 a feb-2027; hasta la v105 se llamó SEPTIEMBRE 2026) y, si no está, la de agosto. Si el usuario ya había elegido otra, se respeta al rellenar. */
     const previa = $('#selBase').value;
     $('#selBase').innerHTML = ops;
     $('#selBaseFiltro').innerHTML = ops;
     if (hay) {
       const pref = M.BD.bases.find(b => String(b.id) === previa) ||
-        M.BD.bases.find(b => /SEPTIEMBRE\s*2026/i.test(b.n)) ||
+        M.BD.bases.find(b => /ENERO\s*2027|SEPTIEMBRE\s*2026/i.test(b.n)) ||
         M.BD.bases.find(b => /AGOSTO\s*2026/i.test(b.n)) || M.BD.bases[0];
       $('#selBase').value = $('#selBaseFiltro').value = pref.id;
       baseSelId = pref.id;
@@ -2189,6 +2215,7 @@
       /* vive en HERRAMIENTAS y no en ARCHIVO: es una conversión de lo que
          trae otro, no la forma de abrir un proyecto (pedido de Alvaro, 22/10) */
       ['—'], ['Importar presupuesto desde Excel (B-1 + B-2)…', 'importarExcel'],
+      ['Usar OpenBOQ con una IA (MCP)…', 'ayudaMcp'],
       ['—'], ['Verificar consistencia del proyecto', 'verificar'],
       ['Comparar con otro proyecto (.boq)…', 'compararProyecto'],
       ['—'], ['Administración directa (dividir M.O. y materiales)…', 'adminDirecta'],
@@ -2204,8 +2231,8 @@
          la pestaña o por el botón del B-2. Acá abre la misma pestaña. */
       ['Incidencias del proyecto…', 'paramsGlobal'],
       ['Moneda, tipo de cambio y decimales…', 'formatoNumeros'],
-      ['Encabezado de los reportes…', 'membreteReportes'],
-      ['Tema claro / oscuro', 'tema'],
+      ['Encabezado y pie de los reportes…', 'membreteReportes'],
+      ['Tema claro / oscuro', 'tema', 'Ctrl+Mayús+L'],
       ['Interfaz simple / completa', 'cambiarModo'],
       ['—'], ['Base de Datos al día…', 'estadoSincro'],
       ['—'], ['Mi cuenta…', 'cuenta'],
@@ -2365,20 +2392,13 @@
     const rd = d.getBoundingClientRect();
     if (rd.bottom > window.innerHeight - 4) d.style.top = Math.max(4, r.top - rd.height) + 'px';
     if (rd.right + 220 > window.innerWidth) d.classList.add('sub-izq');
-    /* Ajustar submenu "Mover a otro módulo" para que no se salga por abajo */
-    const padre = d.querySelector('.padre');
-    if (padre) {
-      const submenu = padre.querySelector('.submenu');
-      if (submenu) {
-        const padreRect = padre.getBoundingClientRect();
-        const espacioAbajo = window.innerHeight - padreRect.bottom;
-        const espacioArriba = padreRect.top;
-        if (espacioAbajo < 200 && espacioArriba > espacioAbajo) {
-          submenu.style.top = 'auto';
-          submenu.style.bottom = '0';
-        }
-      }
-    }
+    /* La lista de módulos sale al lado de su renglón y se corre hacia arriba
+       lo necesario para entrar entera; si ni así entra, se desplaza. */
+    const padre = d.querySelector('.padre'), submenu = padre.querySelector('.submenu');
+    submenu.style.display = 'block';
+    const alto = submenu.getBoundingClientRect().height, y = padre.getBoundingClientRect().top - 4;
+    submenu.style.display = '';
+    submenu.style.top = (Math.max(6, Math.min(y, window.innerHeight - alto - 6)) - y - 4) + 'px';
     bt.classList.add('abierto');
     /* se cierra solo al alejar el mouse del botón y del menú */
     const quedar = () => clearTimeout(tMenuItem);
@@ -2394,7 +2414,7 @@
     const op = (txt, arg) => `<div data-acc="${acc}" data-acc-arg="${esc(arg)}" role="menuitem">${esc(txt)}</div>`;
     const otros = P.modulos.map((m, i) => ({ m, i })).filter(x => x.i !== P.moduloActivo);
     const d = document.createElement('div');
-    d.className = 'menu-pop menu-itm';
+    d.className = 'menu-pop menu-itm menu-lista';
     d.setAttribute('role', 'menu');
     d.innerHTML = otros.map(x => op(x.m.n, id + '|' + x.i)).join('') +
       (otros.length ? '<div class="sep"></div>' : '') + op('＋ Módulo nuevo…', id + '|nuevo');
@@ -2896,33 +2916,21 @@
     importarDDP() {
       confirmarDescartar('Importar un proyecto .ddp', () => $('#fileDDP').click());
     },
-    /* Dos caminos: el Excel que OpenBOQ reconoce solo, o una IA por MCP para
-       el que no. Es una ventana que elige; la interfaz principal no cambia. */
+    /* El Excel que OpenBOQ reconoce solo. La otra vía, una IA por MCP, tiene
+       su propia opción en HERRAMIENTAS (pedido de Alvaro, 28/12). */
     importarExcel() {
       modal('Importar presupuesto desde Excel', `
-        <div style="display:flex;gap:12px;flex-wrap:wrap">
-          <div class="aviso-caja" style="flex:1;min-width:240px;margin:0">
-            <b>1. Importar el Excel</b>
-            <p class="mini" style="margin:4px 0">Sin inteligencia artificial. Elija <b>todos</b> los archivos de la obra
-            juntos (.xls, .xlsx o .xlsm): el presupuesto general y los análisis de precios unitarios; los desgloses de insumos
-            si los tiene. OpenBOQ reconoce los formatos más comunes (el Excel que exporta PRESCOM, una hoja por ítem,
-            hojas de «Actividad», secciones (A) a (G), el que exporta OpenBOQ y otros parecidos, en Bs o en dólares) y le
-            dice qué no cuadra. Con solo los análisis, sin presupuesto general, también.</p>
-          </div>
-          <div class="aviso-caja" style="flex:1;min-width:240px;margin:0">
-            <b>2. Usar una IA (MCP)</b>
-            <p class="mini" style="margin:4px 0">Si el formato no se reconoce, o quiere armar el presupuesto
-            conversando: una IA usa OpenBOQ, y el motor de OpenBOQ calcula. Puede ser una gratuita.
-            Le mostramos cómo conectar cada una, paso a paso.</p>
-          </div>
-        </div>`,
+        <p>Elija <b>todos</b> los archivos de la obra juntos (.xls, .xlsx o .xlsm): el presupuesto general y los análisis de
+        precios unitarios; los desgloses de insumos si los tiene. Con solo los análisis, sin presupuesto general, también.</p>
+        <p class="mini">OpenBOQ reconoce los formatos más comunes (el Excel que exporta PRESCOM, una hoja por ítem, hojas de
+        «Actividad», secciones (A) a (G), el que exporta OpenBOQ y otros parecidos, en Bs o en dólares) y le dice qué no
+        cuadra. No usa inteligencia artificial.</p>
+        <p class="mini">Si el formato no se reconoce, pruebe con <b>HERRAMIENTAS → Usar OpenBOQ con una IA (MCP)</b>.</p>`,
         [['Cancelar', null, 'sec'],
-         ['2. Usar una IA (MCP)…', () => setTimeout(() => ACC.ayudaMcp(), 80), 'sec'],
-         ['1. Importar el Excel…', () => setTimeout(() =>
+         ['Elegir archivos…', () => setTimeout(() =>
            confirmarDescartar('Importar un presupuesto desde Excel', () => $('#fileExcel').click()), 80)]]);
     },
     ayudaMcp() {
-      if (typeof METRICAS !== 'undefined') METRICAS.accion('ayudaMcp');   // se llama desde una ventana, no por data-acc
       modal('Usar OpenBOQ con una IA (MCP)', typeof AYUDA_MCP !== 'undefined' ? AYUDA_MCP.html(esc)
         : `<p>Una IA puede usar OpenBOQ por MCP: el servidor está en la carpeta <code>mcp/</code> del código de
            OpenBOQ, con las instrucciones en su LEEME.</p>`,
@@ -4108,14 +4116,17 @@
     /* el bloque de arriba a la izquierda de cada reporte: es de quien
        imprime (empresa, profesional, teléfono), no del proyecto */
     membreteReportes() {
-      modal('Encabezado de los reportes', `
-        <p class="mini" style="margin:0 0 6px">Va arriba a la izquierda en todos los reportes impresos o guardados en PDF.
-        Hasta 6 líneas: empresa o profesional, matrícula, teléfono, ciudad. La primera va en negrita.
-        Se guarda en este navegador.</p>
-        <textarea id="txtMembrete" rows="6" style="width:100%;font:13px Arial">${esc(REP.membrete())}</textarea>`,
+      modal('Encabezado y pie de los reportes', `
+        <p class="mini" style="margin:0 0 6px"><b>Encabezado.</b> Va arriba en todos los reportes. Hasta 6 líneas: entidad,
+        empresa o profesional, matrícula, teléfono, ciudad. La primera va en negrita.</p>
+        <textarea id="txtMembrete" rows="5" style="width:100%;font:13px Arial">${esc(REP.membrete())}</textarea>
+        <p class="mini" style="margin:10px 0 6px"><b>Pie de página.</b> Se repite en cada hoja. Hasta 6 líneas.</p>
+        <textarea id="txtPieRep" rows="3" style="width:100%;font:13px Arial">${esc(REP.pie())}</textarea>
+        <p class="mini" style="margin:10px 0 0">Se guarda en este navegador. Las plantillas, la hoja y las firmas se eligen en
+        la ventana de cada reporte.</p>`,
         [['Cancelar', null, 'sec'],
-         ['Volver al de OpenBOQ', () => { REP.membrete(''); marcarGuardado('Encabezado de los reportes: el de OpenBOQ'); }, 'sec'],
-         ['Guardar', () => { REP.membrete($('#txtMembrete').value); marcarGuardado('Encabezado de los reportes guardado'); }]]);
+         ['Volver al de OpenBOQ', () => { REP.membrete(null); REP.pie(null); marcarGuardado('Encabezado y pie de los reportes: los de OpenBOQ'); }, 'sec'],
+         ['Guardar', () => { REP.membrete($('#txtMembrete').value); REP.pie($('#txtPieRep').value); REP.registrarCambio(); marcarGuardado('Encabezado y pie de los reportes guardados'); }]]);
     },
     repDirectos() { REP.directos(); },
     repIndirectos() { REP.indirectos(); },
@@ -4773,7 +4784,7 @@
             —módulo como tarea resumen y cada ítem como actividad— con la duración sacada de las horas
             de mano de obra y encadenado en el orden del presupuesto. Después ajuste duraciones y
             predecesoras como en MS Project.</li>
-        <li><b>REPORTES</b>: imprima B-1, B-2, B-3 o guárdelos como PDF (Ctrl+P).</li>
+        <li><b>REPORTES</b>: imprima B-1, B-2, B-3, guárdelos como PDF o descárguelos en Excel. En la misma ventana elige la plantilla, el encabezado y el pie.</li>
         <li><b>Base de Datos de precios</b>: la aplicación arranca sin ella y funciona igual. Si le
             entregaron la clave, escríbala en <b>BASE DE DATOS → 🔑 Clave</b> (o en
             <b>CONFIGURACIÓN</b>). También puede armar la suya con <b>➕ Nueva base</b> y llenarla
@@ -5105,7 +5116,8 @@
       if (m) { m.classList.contains('abierto') ? cerrarMenus() : abrirMenu(m.dataset.menu, m); return; }
     });
     /* el menú ▾ del ítem va en posición fija: si la rejilla se desplaza, queda flotando */
-    document.addEventListener('scroll', () => { if ($('.menu-itm')) cerrarMenus(); }, true);
+    /* bajar por la lista de módulos no cierra el menú; mover la página, sí */
+    document.addEventListener('scroll', e => { if ($('.menu-itm') && !(e.target.closest && e.target.closest('.menu-itm'))) cerrarMenus(); }, true);
     document.addEventListener('click', e => {
       /* «Copiar a otro módulo ▸» solo despliega su lista: no cierra */
       if (!e.target.closest('[data-acc]') && e.target.closest('.menu-itm .padre, .menu-itm .off')) return;
@@ -5142,6 +5154,18 @@
        a la vista mientras el diálogo de la acción se abre encima.
        Lo marcado con data-ini-queda es la excepción: el botón del tema cambia
        el color de la propia pantalla y cerrarla sería no dejarlo ver. */
+    $('#avisoComunidad').addEventListener('click', e => {
+      const b = e.target.closest('[data-aviso]');
+      if (b && b.dataset.aviso === 'ver') verComunidad();
+      else if (b || e.target === e.currentTarget) cerrarAviso();      // la X o fuera de la ventana
+    });
+    /* Tab da la vuelta entre los botones del aviso, sin pasar a la página de atrás */
+    $('#avisoComunidad').addEventListener('keydown', e => {
+      if (e.key !== 'Tab') return;
+      const bs = [...e.currentTarget.querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+      e.preventDefault();
+      bs[i < 0 ? 0 : (i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus();
+    });
     $('#inicio').addEventListener('click', e => {
       const perfil = e.target.closest('[data-perfil]');
       if (perfil) {
@@ -5643,9 +5667,11 @@
       }
       if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); ACC.guardarComo(); }
       else if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); ACC.guardar(); }
+      else if (e.ctrlKey && e.shiftKey && !e.altKey && k === 'l') { e.preventDefault(); if (!e.repeat) ACC.tema(); }
       else if (e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); ACC.nuevo(); }
       else if (e.ctrlKey && e.key.toLowerCase() === 'o') { e.preventDefault(); ACC.abrir(); }
       else if (e.key === 'F3') { e.preventDefault(); ACC.irBase(); }
+      else if (e.key === 'Escape' && avisoAbierto()) cerrarAviso();
       else if (e.key === 'Escape') { cerrarMenus(); cerrarModal(); cerrarInicio(); }
       else if (e.key === 'Insert' && !e.target.matches('input,textarea,select')) { e.preventDefault(); ACC.nuevoItem(); }
     });

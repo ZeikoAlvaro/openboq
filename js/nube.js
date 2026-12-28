@@ -950,6 +950,7 @@ const NUBE = (() => {
     const r = { proyectos: 0, bytes: 0, items: 0, bibliotecas: 0, apus: 0, ultimo: null };
     (archivos || []).forEach(f => {
       const p = f.appProperties || {};
+      if (p.plantillas != null) return;      // las plantillas de reportes no son un proyecto
       r.bytes += Number(f.size) || 0;
       /* la biblioteca lleva `bases`; un proyecto lleva `items` */
       if (p.bases != null) { r.bibliotecas++; r.apus += Number(p.apus) || 0; }

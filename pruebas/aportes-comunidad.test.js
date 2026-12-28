@@ -40,5 +40,27 @@ $('#chkTodasBases').checked = true;
 cambiar('#selBaseFiltro', '26');
 ok($('#selTipoAporte').hidden && n() === 5, 'buscando en todas las bases no filtra');
 
-console.log(fallas ? '\n' + fallas + ' ERROR(ES)' : '\nSIN ERRORES');
-process.exit(fallas ? 1 : 0);
+/* el aviso: sale solo al cargar la página, 250 ms después del arranque */
+const clic = s => $(s).dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+const inicio = () => $('#inicio').classList.contains('on'), aviso = () => !$('#avisoComunidad').hidden;
+setTimeout(() => {
+  ok(inicio() && aviso() && !$('#avisoComunidad').querySelector('img,svg'), 'al cargar sale el aviso sobre el inicio, solo con texto');
+  clic('.comu-x');
+  ok(!aviso() && inicio(), 'la X cierra el aviso y deja el inicio');
+  $('#avisoComunidad').hidden = false;
+  w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  ok(!aviso() && inicio(), 'Esc cierra solo el aviso');
+  $('#avisoComunidad').hidden = false;
+  clic('.comu-caja');
+  ok(aviso(), 'un clic en el texto no lo cierra');
+  $('#chkTodasBases').checked = true;
+  clic('[data-aviso=ver]');
+  ok(!aviso() && !inicio() && $('#selBaseFiltro').value === '26' && n() === 3, '«Ver» muestra la base completa, sin filtros puestos');
+  ok(!Object.keys(w.localStorage).some(k => /aviso/.test(k)), 'no se guarda nada: vuelve a salir en la próxima carga');
+  terminar();
+}, 600);
+
+function terminar() {
+  console.log(fallas ? '\n' + fallas + ' ERROR(ES)' : '\nSIN ERRORES');
+  process.exit(fallas ? 1 : 0);
+}

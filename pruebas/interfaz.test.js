@@ -21,7 +21,7 @@ ok($('#selBase').options.length===NBASES,'el selector lista las '+NBASES+' bases
 ok($('#tblPresupuesto').innerHTML.includes('DESCRIPCIÓN'),'tabla de presupuesto renderizada');
 /* el contador «N bases · N ítems · N insumos» ya no se muestra (10/10) */
 ok($('#pillStats').style.display==='none'&&!$('#pillStats').textContent,'sin contador de bases en la cabecera');
-{ const B=w.MOTOR.BD.bases, ag=B.find(b=>/SEPTIEMBRE\s*2026/i.test(b.n))||B.find(b=>/AGOSTO\s*2026/i.test(b.n));
+{ const B=w.MOTOR.BD.bases, ag=B.find(b=>/ENERO\s*2027|SEPTIEMBRE\s*2026/i.test(b.n))||B.find(b=>/AGOSTO\s*2026/i.test(b.n));
   if (ag) ok(String($('#selBase').value)===String(ag.id)&&String($('#selBaseFiltro').value)===String(ag.id),
     'la base que sale primero es '+ag.n); }
 

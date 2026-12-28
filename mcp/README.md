@@ -46,8 +46,8 @@ Ese bloque sirve en casi todos. Los que se conectan de otra forma (cambie la rut
 | OpenCode 2 | `opencode mcp add openboq --global -- node "C:/ruta/openboq/mcp/local.mjs"` |
 
 Sirve cualquier programa que acepte servidores MCP **locales** (por `stdio`), de escritorio o de consola.
-Hay opciones gratuitas. Dentro de la aplicación, *HERRAMIENTAS → Importar presupuesto desde Excel →
-Usar una IA (MCP)* muestra el paso a paso de cada programa, con la ruta de su computadora ya puesta.
+Hay opciones gratuitas. Dentro de la aplicación, *HERRAMIENTAS → Usar OpenBOQ con una
+IA (MCP)* muestra el paso a paso de cada programa, con la ruta de su computadora ya puesta.
 
 ## Sin inteligencia artificial
 

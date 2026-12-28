@@ -18,7 +18,7 @@
     var b = document.getElementById('btnLateral');
     if (b) {
       b.setAttribute('aria-expanded', cerrada ? 'false' : 'true');
-      b.title = cerrada ? 'Desplegar el menú' : 'Plegar el menú';
+      b.title = cerrada ? 'Desplegar el menú (Ctrl+B)' : 'Plegar el menú (Ctrl+B)';
     }
   }
 
@@ -41,6 +41,15 @@
         guardar(cerrada);
       });
     }
+
+    /* Ctrl+B, el atajo habitual de las barras laterales. En pantalla angosta
+       la barra no se pliega: ahí la tecla queda para el navegador. */
+    document.addEventListener('keydown', function (e) {
+      if (!e.ctrlKey || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'b') return;
+      if (!b || window.matchMedia('(max-width:900px)').matches) return;
+      e.preventDefault();
+      if (!e.repeat) b.click();
+    });
 
     /* al elegir una vista con la barra cerrada, se queda cerrada: la tira de
        íconos ya muestra cuál está activa */

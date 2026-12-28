@@ -69,7 +69,10 @@ function desdeElMenu() {
   ok(w.localStorage.getItem('openboq_tema') === 'claro', 'y también se guarda');
 
   console.log('== Se cierra con Esc ==');
-  w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  const esc = () => w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  /* con el catálogo presente sale encima el aviso de la comunidad: el primer Esc es para él */
+  if (!w.document.querySelector('#avisoComunidad').hidden) { esc(); ok(abierta(), 'el primer Esc cierra solo el aviso'); }
+  esc();
   ok(!abierta(), 'Esc la cierra');
 
   console.log('== Con proyecto abierto, arriba va la sesión ==');

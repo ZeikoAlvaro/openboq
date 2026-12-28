@@ -109,30 +109,35 @@ const XLSX = (() => {
        4 texto       5 nº 2 dec    6 nº 4 dec     7 subtotal texto
        8 subtotal nº 9 total texto 10 total nº   11 grupo
       12 centrado   13 nota       14 nº entero
+      15 centrado negrita sin borde   16 centrado sin borde
+      17 firma (centrado, con línea arriba)
      ---------------------------------------------------------------------- */
-  const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+  const TEMA = { titulo: '1F3864', fondo: '1F3864', letra: 'FFFFFF', grupo: '404040' };
+  /** @param {Object} [tema] colores en RRGGBB; sin él, los de siempre. */
+  const estilos = tema => { const t = Object.assign({}, TEMA, tema); return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="#,##0.0000"/><numFmt numFmtId="166" formatCode="#,##0"/></numFmts>
 <fonts count="5">
 <font><sz val="10"/><name val="Calibri"/></font>
 <font><b/><sz val="10"/><name val="Calibri"/></font>
-<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
-<font><b/><sz val="14"/><color rgb="FF1F3864"/><name val="Calibri"/></font>
+<font><b/><sz val="10"/><color rgb="FF${t.letra}"/><name val="Calibri"/></font>
+<font><b/><sz val="14"/><color rgb="FF${t.titulo}"/><name val="Calibri"/></font>
 <font><i/><sz val="9"/><color rgb="FF808080"/><name val="Calibri"/></font>
 </fonts>
 <fills count="5">
 <fill><patternFill patternType="none"/></fill>
 <fill><patternFill patternType="gray125"/></fill>
-<fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF${t.fondo}"/><bgColor indexed="64"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFEFEDE8"/><bgColor indexed="64"/></patternFill></fill>
-<fill><patternFill patternType="solid"><fgColor rgb="FF404040"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF${t.grupo}"/><bgColor indexed="64"/></patternFill></fill>
 </fills>
-<borders count="2">
+<borders count="3">
 <border><left/><right/><top/><bottom/><diagonal/></border>
 <border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border>
+<border><left/><right/><top style="thin"><color rgb="FF000000"/></top><bottom/><diagonal/></border>
 </borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="15">
+<cellXfs count="18">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
@@ -148,13 +153,16 @@ const XLSX = (() => {
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="2" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-</styleSheet>`;
+</styleSheet>`; };
 
   const EST = {
     normal: 0, titulo: 1, etiqueta: 2, encab: 3, texto: 4, num: 5, num4: 6,
-    subT: 7, subN: 8, totT: 9, totN: 10, grupo: 11, ctr: 12, nota: 13, ent: 14
+    subT: 7, subN: 8, totT: 9, totN: 10, grupo: 11, ctr: 12, nota: 13, ent: 14, ctrB: 15, ctrN: 16, firma: 17
   };
 
   /* --------------------------------- hoja -------------------------------- */
@@ -164,6 +172,7 @@ const XLSX = (() => {
     this.filas = [];
     this.merges = [];
     this.congelar = 0;
+    this.pagina = null;                  // { papel, orient }: la hoja al imprimir
   }
   /** Agrega una fila. Cada celda: {v, t:'s'|'n', s:estilo, m:nºcolumnas} */
   Hoja.prototype.fila = function (celdas) { this.filas.push(celdas || []); return this; };
@@ -172,6 +181,7 @@ const XLSX = (() => {
   Hoja.prototype.xml = function () {
     let x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
+    if (this.pagina) x += '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>';
     if (this.congelar)
       x += '<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="' + this.congelar +
         '" topLeftCell="A' + (this.congelar + 1) + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
@@ -216,13 +226,17 @@ const XLSX = (() => {
       x += '<mergeCells count="' + this.merges.length + '">' +
         this.merges.map(m => '<mergeCell ref="' + m + '"/>').join('') + '</mergeCells>';
     x += '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>';
-    x += '<pageSetup orientation="landscape" fitToWidth="1" paperSize="9"/>';
+    if (this.pagina)
+      x += '<pageSetup paperSize="' + this.pagina.papel + '" fitToWidth="1" fitToHeight="0" orientation="' + this.pagina.orient + '"/>' +
+        '<headerFooter><oddFooter>&amp;LGenerado con OpenBOQ&amp;RPág. &amp;P de &amp;N</oddFooter></headerFooter>';
+    else x += '<pageSetup orientation="landscape" fitToWidth="1" paperSize="9"/>';
     return x + '</worksheet>';
   };
 
   /* -------------------------------- libro -------------------------------- */
-  /** @param {Hoja[]} hojas @returns {Uint8Array} contenido del .xlsx */
-  function libro(hojas) {
+  /** @param {Hoja[]} hojas @param {Object} [tema] colores (ver `estilos`)
+      @returns {Uint8Array} contenido del .xlsx */
+  function libro(hojas, tema) {
     if (!hojas.length) throw new Error('El libro no tiene hojas.');
     /* nombres únicos */
     const vistos = {};
@@ -251,11 +265,16 @@ const XLSX = (() => {
       '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>' +
       '</Relationships>';
 
+    /* con página definida, la fila de títulos se repite en cada hoja impresa */
+    const rep = hojas.map((h, i) => h.pagina && h.congelar && !h.sinTitulos ? '<definedName name="_xlnm.Print_Titles" localSheetId="' + i + '">' +
+      esc("'" + h.n.replace(/'/g, "''") + "'!$" + h.congelar + ':$' + h.congelar) + '</definedName>' : '').join('');
+    const titulos = rep ? '<definedNames>' + rep + '</definedNames>' : '';
+
     const wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
       hojas.map((h, i) => '<sheet name="' + esc(h.n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') +
-      '</sheets></workbook>';
+      '</sheets>' + titulos + '</workbook>';
 
     const wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
@@ -289,7 +308,7 @@ const XLSX = (() => {
       f('docProps/app.xml', app),
       f('xl/workbook.xml', wb),
       f('xl/_rels/workbook.xml.rels', wbRels),
-      f('xl/styles.xml', STYLES)
+      f('xl/styles.xml', estilos(tema))
     ].concat(hojas.map((h, i) => f('xl/worksheets/sheet' + (i + 1) + '.xml', h.xml()))));
   }
 

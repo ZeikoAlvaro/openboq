@@ -142,10 +142,10 @@
 
 <!-- ?v=N en cada archivo propio: sin eso el navegador puede seguir usando el
      .css o .js viejo de su caché. Al publicar, subir N acá y en sw.js. -->
-<link rel="stylesheet" href="css/estilo.css?v=105">
+<link rel="stylesheet" href="css/estilo.css?v=107">
 <!-- Capa v2: solo armazón y color, cargada después para pisar lo anterior.
      Los identificadores no cambian, así que ui.js sigue igual. -->
-<link rel="stylesheet" href="css/ui2.css?v=105">
+<link rel="stylesheet" href="css/ui2.css?v=107">
 </head>
 <body>
 
@@ -159,7 +159,7 @@
     <div class="txt"><b>Open BOQ</b><small>v2.8</small></div>
     <!-- pliega la barra a una tira de íconos; lo maneja js/ui2.js -->
     <button class="lat-plegar" id="btnLateral" aria-expanded="true"
-      aria-controls="tabs" title="Plegar el menú">☰</button>
+      aria-controls="tabs" title="Plegar el menú (Ctrl+B)">☰</button>
   </div>
 
   <!-- ===================== NAVEGACIÓN (antes: pestañas) =====================
@@ -184,7 +184,7 @@
          CONFIGURACION → «Interfaz simple / completa». Estaba en los dos lados y
          en la barra se apretaba sin querer. `aplicarModo()` en ui.js sigue
          tolerando que el boton no exista. -->
-    <button class="tema-bt" data-acc="tema" title="Cambiar entre el tema claro y el oscuro">🌓</button>
+    <button class="tema-bt" data-acc="tema" title="Cambiar entre modo claro y oscuro (Ctrl+Mayús+L)">🌓</button>
   </div>
 </aside>
 
@@ -450,7 +450,7 @@
         <span class="mini">Presupuestos, cómputos métricos y cronograma</span></div>
       <div class="ini-top-bts">
         <button class="ini-tema" id="btnTema" data-acc="tema" data-ini-queda
-          aria-pressed="false" title="Cambiar entre el tema claro y el oscuro">
+          aria-pressed="false" title="Cambiar entre modo claro y oscuro (Ctrl+Mayús+L)">
           <span class="i" id="btnTemaIcono">🌙</span><span id="btnTemaTexto">Modo oscuro</span></button>
         <button class="ini-x" data-ini-cerrar title="Cerrar (Esc)" aria-label="Cerrar">✕</button>
       </div>
@@ -479,6 +479,28 @@
       <a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>
     </p>
   </div>
+</div>
+
+<!-- aviso de la comunidad: sale al cargar la página, encima de la pantalla de inicio (mostrarAviso en ui.js) -->
+<div class="comu-velo" id="avisoComunidad" hidden>
+  <section class="comu-caja" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="avisoTitulo">
+    <button type="button" class="comu-x" data-aviso="cerrar" aria-label="Cerrar aviso" title="Cerrar (Esc)">✕</button>
+    <h2 id="avisoTitulo">Hecho por constructores, para constructores</h2>
+    <p>OpenBOQ es un programa de código abierto y crece con los aportes de sus usuarios. Ya se cuenta con dos bases
+      de datos nuevas:</p>
+    <p><b>BASE ENERO 2027</b>, con precios actualizados por la comunidad a la fecha.<br><b>APORTES COMUNIDAD</b>, es una
+      recopilación de APUs de los usuarios.</p>
+    <p><b>También es nuevo:</b></p>
+    <ul>
+      <li><b>Reportes a su medida:</b> plantillas, encabezado, pie y firmas propios, con vista de hojas y descarga en Excel.</li>
+      <li><b>Sus plantillas en su cuenta:</b> se guardan solas en su Google Drive.</li>
+      <li><b>Importe su presupuesto desde Excel,</b> sin rearmarlo.</li>
+      <li><b>Trabaje con una IA (MCP)</b> que arma el presupuesto con usted.</li>
+    </ul>
+    <p>El uso continuo y aportes brindados por los usuarios ayudan a crecer la comunidad y mejorar la calidad tanto de las bases
+      de datos como del software.</p>
+    <button type="button" class="btn" data-aviso="ver">Ver APORTES COMUNIDAD</button>
+  </section>
 </div>
 
 <!-- ===================== MODAL GENÉRICO ===================== -->
@@ -517,24 +539,24 @@
      opcional y siempre lo fue.                                              -->
 <!-- Tauri bridge — emula window.OPENBOQ_ESCRITORIO si está en Tauri. Carga ANTES de cualquier otro script. -->
 <script src="tauri-bridge.js" onerror="console.log('tauri-bridge.js: no en Tauri o error')"></script>
-<script src="js/cifrado.js?v=105" onerror="window.__sinCifrado=1"></script>
-<script src="data/catalogo.obq.js?v=105" onerror="window.__sinCifrado=1"></script>
-<script src="data/catalogo.js?v=105" onerror="window.__sinCatalogo=1"></script>
+<script src="js/cifrado.js?v=107" onerror="window.__sinCifrado=1"></script>
+<script src="data/catalogo.obq.js?v=107" onerror="window.__sinCifrado=1"></script>
+<script src="data/catalogo.js?v=107" onerror="window.__sinCatalogo=1"></script>
 <!-- Cuenta, respaldo de la biblioteca, aportes anónimos y reportes.
      nube-config.js lleva la dirección del servidor y la clave pública; si
      falta, la aplicación funciona igual, solo sin cuenta. -->
-<script src="js/nube-config.js?v=105" onerror="window.__sinNube=1"></script>
-<script src="js/nube.js?v=105"></script>
-<script src="js/drive.js?v=105"></script>
+<script src="js/nube-config.js?v=107" onerror="window.__sinNube=1"></script>
+<script src="js/nube.js?v=107"></script>
+<script src="js/drive.js?v=107"></script>
 <!-- Pone al día la Base de Datos con lo que cambió en el repositorio
      central desde que se generó el catálogo. Si no está o falla, la
      aplicación funciona igual con el catálogo que trae. -->
-<script src="js/sync.js?v=105" onerror="window.__sinSincro=1"></script>
-<script src="js/acceso.js?v=105"></script>
+<script src="js/sync.js?v=107" onerror="window.__sinSincro=1"></script>
+<script src="js/acceso.js?v=107"></script>
 <!-- Métricas de uso con Umami (sin cookies), también de quien no inició
      sesión. Va después de nube.js porque marca cada evento con cuenta si/no.
      Si falta o lo frena un bloqueador, la aplicación funciona igual. -->
-<script src="js/metricas.js?v=105" onerror="window.__sinMetricas=1"></script>
+<script src="js/metricas.js?v=107" onerror="window.__sinMetricas=1"></script>
 <script>
   /* ---------- arranque ----------
      El resto de la aplicación se carga DESPUÉS de que `window.OPENBOQ_DB`
@@ -550,7 +572,7 @@
   (function () {
     /* el mismo número que los ?v= de arriba: estuvo fijo en '62' desde la v2.6
        y motor.js, ui.js y los demás se pedían siempre con ?v=62 */
-    var V = '105';
+    var V = '107';
     var RESTO = ['js/motor.js', 'js/importador.js', 'js/exportador.js', 'js/xlsx.js',
                  'js/lector_excel.js', 'js/importar_excel.js', 'js/ayuda_mcp.js',
                  'js/reportes.js', 'js/directa.js', 'js/ui.js', 'js/ui2.js'];

@@ -9,51 +9,69 @@ const REP = (() => {
      que conocen quienes revisan presupuestos—. Blanco y negro, título
      centrado, cabecera del proyecto en dos columnas, tabla con un solo marco
      en el encabezado, módulos en franja gris con «>», y «Pág. N de M» al pie.
-     La cabecera va en el <thead> de una tabla que envuelve todo el reporte:
-     así el navegador la repite en cada hoja al imprimir. */
+     El reporte se arma en hojas de verdad (ver `paginar`): cada una con su
+     cabecera, su pie y su número, así lo que se ve es lo que se imprime. */
   const CSS = `
-  <style id="tamHoja">@page{size:letter}</style>
   <style>
-    @page{margin:12mm 12mm 14mm;
-      @bottom-right{content:"Pág. " counter(page) " de " counter(pages);font:9px Arial,sans-serif}}
     *{box-sizing:border-box}
     body{font-family:Arial,Helvetica,sans-serif;font-size:10.5px;color:#000;margin:0;background:#fff}
     .cred{font-size:8px;line-height:1.25;margin-bottom:6px}
     .cred b{font-size:11px}
-    h1{font-size:17px;margin:4px 0 8px;text-align:center;font-weight:700}
+    h1{font-size:17px;margin:4px 0 8px;text-align:center;font-weight:700;color:var(--c)}
     .datos{font-size:11px;margin:0 0 8px 0;line-height:1.45}
     .datos div{display:flex;justify-content:space-between;gap:16px}
     .datos span:last-child{text-align:right;white-space:nowrap}
     h2{font-size:11px;margin:12px 0 3px;background:#e6e6e6;padding:2px 5px;font-weight:700}
     table{border-collapse:collapse;width:100%;margin-bottom:6px}
-    th{background:#fff;color:#000;border:1px solid #000;padding:2px 4px;font-size:10px;font-weight:700}
-    td{border:0;padding:1px 4px;font-size:10px;vertical-align:top}
+    th{background:#fff;color:#000;border:1px solid var(--c);padding:2px 4px;font-size:var(--t);font-weight:700}
+    td{border:0;padding:1px 4px;font-size:var(--t);vertical-align:top}
     td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     td.c{text-align:center}
     tr.g td{background:#ececec;font-weight:700}
     tr.mod td:first-child::before{content:"> "}
     tfoot td{background:#ececec;font-weight:700}
-    /* el total de una tabla va UNA vez, al final: impreso, un <tfoot> se
-       repite al pie de cada hoja y parecía un total a mitad de la lista */
-    table:not(.marco)>tfoot{display:table-row-group}
     .tot td,.tot{background:#ececec;color:#000;font-weight:700}
-    .apu{page-break-inside:avoid;margin-bottom:14px;border-top:1px solid #000;padding-top:4px}
+    .apu{margin-bottom:14px;border-top:1px solid #000;padding-top:4px}
     .apu h3{font-size:11px;margin:0 0 4px}
     .b2{border-top:0;padding-top:0}
-    .b2+.b2{page-break-before:always;break-before:page}
     .itemcab{display:flex;justify-content:space-between;gap:12px;font-size:11px;margin:2px 0 6px}
     .apuT td{padding:1px 4px}
     .apuT td.frm{font-size:8.5px}
     .son{font-size:10.5px;margin:6px 0 0}
-    h2.salto{page-break-before:always;break-before:page}
     .nota{font-size:9px;color:#333;margin:6px 0}
     .fuera{color:#a1281c;font-weight:700}
-    .pie{margin-top:12px;font-size:8.5px;color:#555;text-align:left}
-    .firmas{margin-top:34px;display:flex;justify-content:space-around;font-size:10px;text-align:center;page-break-inside:avoid}
+    .pie{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-top:10px;font-size:8.5px;color:#555}
+    .pie .num{white-space:nowrap;font-size:9px;color:#000}
+    .firmas{padding-top:64px;display:flex;justify-content:space-around;gap:18px;font-size:10px;text-align:center}
     .firmas div{border-top:1px solid #000;padding-top:3px;width:200px}
     svg{width:100%;height:300px}
-    table.marco{margin:0}
-    table.marco>thead>tr>td,table.marco>tbody>tr>td,table.marco>tfoot>tr>td{padding:0;border:0;background:none;font-weight:400}
+    /* la hoja: medidas reales, en --an y --al; el margen, en --mg */
+    .hoja{position:relative;width:var(--an);height:var(--al);padding:var(--mg);background:#fff;overflow:hidden;text-rendering:geometricPrecision}
+    .hoja .pie{position:absolute;left:var(--mg);right:var(--mg);bottom:var(--mg)}
+    .cuerpo>:first-child{margin-top:0}
+    table.fija{table-layout:fixed}
+    table.ajustada td,table.ajustada th{padding-left:1px;padding-right:1px}
+    #medir{position:absolute;left:-10000px;top:0;visibility:hidden;text-rendering:geometricPrecision}
+    /* --- plantillas: solo cambian la apariencia, nunca los números --- */
+    body{--c:#000;--ct:#fff;--t:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    body[data-letra="chica"]{--t:8.5px}
+    body[data-letra="grande"]{--t:11.5px}
+    body[data-estilo="institucional"] .cred{text-align:center;font-size:9px;border-bottom:2px solid var(--c);padding-bottom:5px}
+    body[data-estilo="institucional"] .cred b{font-size:13px;color:var(--c)}
+    body[data-estilo="institucional"] h1{font-size:15px}
+    body[data-estilo="institucional"] th{background:var(--c);color:var(--ct)}
+    body[data-estilo="institucional"] table td{border:1px solid #c4c9d1}
+    body[data-estilo="empresa"] .cred{border-left:5px solid var(--c);padding:2px 0 2px 9px;font-size:9px}
+    body[data-estilo="empresa"] .cred b{font-size:15px;color:var(--c)}
+    body[data-estilo="empresa"] h1{text-align:left;font-size:16px;border-bottom:1px solid var(--c);padding-bottom:4px}
+    body[data-estilo="empresa"] th{border:0;border-bottom:2px solid var(--c);color:var(--c)}
+    body[data-estilo="empresa"] table td{border-bottom:1px solid #e2e5e9}
+    body[data-estilo="empresa"] table tr.tot td{background:var(--c);color:var(--ct)}
+    body[data-estilo="compacta"] h1{font-size:13px;margin:2px 0 4px}
+    body[data-estilo="compacta"] .datos{font-size:9px;line-height:1.3;margin-bottom:4px}
+    body[data-estilo="compacta"] td{padding:0 3px}
+    body[data-estilo="compacta"] th{padding:1px 3px}
+    body[data-estilo="compacta"] .apu{margin-bottom:8px}
     /* pantalla: hoja sobre fondo gris y barra de herramientas */
     @media screen{
       body{background:#8a8f96;padding:52px 0 24px}
@@ -65,12 +83,47 @@ const REP = (() => {
       .barra button.pri{background:#1a4b8c;border-color:#1a4b8c}
       .aviso-pdf{position:fixed;top:48px;right:14px;max-width:340px;background:#fff8e1;color:#222;border:1px solid #e0c060;
         border-radius:4px;padding:8px 10px;font:12px Arial,sans-serif;z-index:6;box-shadow:0 2px 8px rgba(0,0,0,.3)}
-      .papel{background:#fff;width:216mm;min-height:279mm;margin:0 auto;padding:12mm;box-shadow:0 2px 12px rgba(0,0,0,.45)}
-      .papel[data-hoja="A4"]{width:210mm;min-height:297mm}
-      .papel[data-hoja="legal"]{min-height:330mm}
+      #hojas{zoom:var(--z,1)}
+      .hoja{margin:0 auto 18px;box-shadow:0 2px 12px rgba(0,0,0,.45)}
+      .barra label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+      .barra input{width:54px;font:13px Arial,sans-serif;padding:4px 5px;border-radius:3px;border:1px solid #666;text-align:center}
+      .barra .nav{padding:5px 9px}
+      .barra .nav:disabled{opacity:.4;cursor:default}
+      .panel{position:fixed;top:42px;right:0;bottom:0;width:310px;overflow:auto;background:#f4f5f7;color:#222;z-index:4;
+        padding:12px 14px 24px;font:12.5px Arial,sans-serif;border-left:1px solid #5c6168}
+      .panel[hidden]{display:none}
+      body.con-panel{padding-right:310px}
+      .panel h4{margin:16px 0 6px;font-size:13px}
+      .panel h4:first-child{margin-top:0}
+      .panel p{margin:0 0 6px;font-size:11.5px;color:#555;line-height:1.35}
+      .panel label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0}
+      .panel textarea,.panel input[type=text]{width:100%;font:12.5px Arial,sans-serif;padding:5px 6px;border:1px solid #a9aeb6;
+        border-radius:3px;background:#fff;color:#222}
+      .panel select{font:12.5px Arial,sans-serif;padding:3px;width:176px}
+      .panel button{font:12.5px Arial,sans-serif;padding:5px 9px;border:1px solid #a9aeb6;border-radius:3px;background:#fff;
+        color:#222;cursor:pointer;text-align:left}
+      .panel button:hover{border-color:#1a4b8c}
+      .panel button.on{border-color:#1a4b8c;box-shadow:inset 0 0 0 1px #1a4b8c}
+      .panel .modelos{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+      .panel .fila{display:flex;gap:6px;margin:5px 0}
+      .panel .fila>:first-child{flex:1;min-width:0}
+      .barra button:focus-visible,.panel :focus-visible{outline:2px solid #4b9bff;outline-offset:1px}
     }
-    @media print{ .barra,.aviso-pdf{display:none} }
-  </style>`;
+    @media screen and (max-width:900px){
+      body.con-panel{padding-right:0}
+      .barra{height:auto;flex-wrap:wrap;padding:6px 8px;gap:6px}
+      .barra>b{display:none}
+      .panel{top:78px;width:min(310px,100%)}
+      body{padding-top:86px}
+    }
+    @media print{
+      .barra,.aviso-pdf,.panel,#medir{display:none}
+      /* medio milímetro menos: el redondeo no debe agregar hojas en blanco */
+      .hoja{height:calc(var(--al) - .5mm);break-after:page}
+      .hoja:last-child{break-after:auto}
+    }
+  </style>
+  <style id="tamHoja">@page{size:letter portrait;margin:0}</style>`;
 
   /* la cabecera del reporte que se está armando (la pone `encabezado`) */
   let CAB = null;
@@ -83,13 +136,21 @@ const REP = (() => {
   const CLAVE_MEMBRETE = 'openboq_membrete';
   const SALTO = String.fromCharCode(10);
   const MEMBRETE_DEF = ['OpenBOQ', 'Presupuestos de obra · software libre', 'openboq.pages.dev'].join(SALTO);
+  /** Lee o guarda un texto de hasta 6 líneas. `null` vuelve al de fábrica;
+      '' lo deja en blanco, que es una elección válida. */
+  function textoGuardado(clave, def, nuevo) {
+    if (nuevo === null) localStorage.removeItem(clave);
+    else if (nuevo !== undefined) {
+      const t = lineas(nuevo, 6).join(SALTO);
+      if (t !== def) localStorage.setItem(clave, t); else localStorage.removeItem(clave);
+    }
+    const v = localStorage.getItem(clave);
+    return v === null ? def : v;
+  }
+  const lineas = (t, n) => String(t).split(SALTO).map(x => x.trim()).filter(Boolean).slice(0, n);
   function membrete(nuevo) {
     try {
-      if (nuevo !== undefined) {
-        const t = String(nuevo).split(SALTO).map(x => x.trim()).filter(Boolean).slice(0, 6).join(SALTO);
-        if (t && t !== MEMBRETE_DEF) localStorage.setItem(CLAVE_MEMBRETE, t); else localStorage.removeItem(CLAVE_MEMBRETE);
-      }
-      return localStorage.getItem(CLAVE_MEMBRETE) || MEMBRETE_DEF;
+      return textoGuardado(CLAVE_MEMBRETE, MEMBRETE_DEF, nuevo);
     } catch (e) { return MEMBRETE_DEF; }
   }
   const membreteHTML = () => membrete().split(SALTO).map((l, i) => i ? esc(l) : '<b>' + esc(l) + '</b>').join('<br>');
@@ -101,14 +162,202 @@ const REP = (() => {
   const PIE_DEF = ['Elaborado por:'].join(SALTO);
   function pie(nuevo) {
     try {
-      if (nuevo !== undefined) {
-        const t = String(nuevo).split(SALTO).map(x => x.trim()).filter(Boolean).slice(0, 6).join(SALTO);
-        if (t && t !== PIE_DEF) localStorage.setItem(CLAVE_PIE, t); else localStorage.removeItem(CLAVE_PIE);
-      }
-      return localStorage.getItem(CLAVE_PIE) || PIE_DEF;
+      return textoGuardado(CLAVE_PIE, PIE_DEF, nuevo);
     } catch (e) { return PIE_DEF; }
   }
-  const pieHTML = () => pie().split(SALTO).map(l => esc(l)).join('<br>');
+  const pieHTML = () => (pie() ? pie().split(SALTO).map(l => esc(l)).join('<br>') + '<br>' : '') + 'Generado con OpenBOQ';
+
+  /* ---------------- plantillas ----------------
+     Una plantilla es la apariencia del reporte: estilo, letra, hoja,
+     orientación y firmas. Las de fábrica no tocan el encabezado ni el pie que
+     ya escribió la persona; las propias guardan también esos textos.
+
+     LAS PROPIAS SON DE LA CUENTA. Con la sesión iniciada, cualquier edición
+     queda en una plantilla personalizada —la que está en uso, o una nueva si
+     se partió de una de fábrica— y se copia al Drive de esa cuenta. Sin
+     cuenta se puede cambiar todo e imprimir, pero no guardar plantillas: el
+     diseño vale mientras dure la pestaña (sessionStorage). */
+  const CLAVE_DISENO = 'openboq_reporte_diseno', CLAVE_PLANTILLAS = 'openboq_plantillas_';
+  const ARCHIVO_PLANTILLAS = 'Plantillas de reportes.json', TOPE_PLANTILLAS = 20;
+  const PLANTILLAS = [
+    { id: 'clasica', n: 'Clásica', color: '#000000', letra: 'normal', firmas: [] },
+    { id: 'institucional', n: 'Institucional', color: '#1f3864', letra: 'normal',
+      firmas: ['Elaborado por', 'Revisado por', 'Aprobado por'] },
+    { id: 'empresa', n: 'Empresa', color: '#0b5f55', letra: 'normal', firmas: ['Representante legal'] },
+    { id: 'compacta', n: 'Compacta', color: '#000000', letra: 'chica', firmas: [] }
+  ];
+  /* papel: el número con que lo conoce Excel; medidas en mm, en vertical */
+  const HOJAS_PAPEL = {
+    letter: { n: 'Carta', papel: 1, an: 215.9, al: 279.4 },
+    A4: { n: 'A4', papel: 9, an: 210, al: 297 },
+    legal: { n: 'Oficio', papel: 5, an: 215.9, al: 355.6 }
+  };
+  const DISENO_DEF = { estilo: 'clasica', letra: 'normal', hoja: 'letter', orient: 'portrait', firmas: [], propia: '' };
+  const esId = v => typeof v === 'string' && /^[\w-]{1,40}$/.test(v);
+  /** Lo guardado se trata como dato ajeno: solo pasan valores conocidos. El
+      color no se elige: es el de la plantilla. */
+  function sanearDiseno(x) {
+    const o = x && typeof x === 'object' ? x : {}, de = (v, L, d) => L.indexOf(v) >= 0 ? v : d;
+    const estilo = de(o.estilo, PLANTILLAS.map(p => p.id), 'clasica');
+    return {
+      estilo, color: PLANTILLAS.find(p => p.id === estilo).color,
+      letra: de(o.letra, ['chica', 'normal', 'grande'], 'normal'),
+      hoja: de(o.hoja, Object.keys(HOJAS_PAPEL), 'letter'),
+      orient: de(o.orient, ['portrait', 'landscape'], 'portrait'),
+      firmas: Array.isArray(o.firmas) ? lineas(o.firmas.join(SALTO), 4) : [],
+      propia: esId(o.propia) ? o.propia : ''          // la plantilla personalizada en uso
+    };
+  }
+  /** La cuenta con la sesión iniciada, o null. */
+  function cuenta() {
+    try {
+      const u = typeof NUBE !== 'undefined' && NUBE.usuario ? NUBE.usuario() : null;
+      return u && u.id ? u : null;
+    } catch (e) { return null; }
+  }
+  let disenoMemoria = null;                // respaldo si el navegador no deja guardar
+  function diseno(nuevo) {
+    const u = cuenta(), clave = CLAVE_DISENO + (u ? '_' + u.id : '');
+    if (nuevo !== undefined) {
+      disenoMemoria = sanearDiseno(nuevo || DISENO_DEF);
+      try { (u ? localStorage : sessionStorage).setItem(clave, JSON.stringify(disenoMemoria)); } catch (e) { }
+    }
+    try {
+      /* quien entra a su cuenta sigue con lo que ya había ajustado sin ella */
+      const t = (u && localStorage.getItem(clave)) || sessionStorage.getItem(CLAVE_DISENO);
+      if (t) return sanearDiseno(JSON.parse(t));
+    } catch (e) { }
+    return sanearDiseno(disenoMemoria || DISENO_DEF);
+  }
+
+  /* --- la caja de plantillas propias: { lista, borradas } ---
+     Cada una lleva su hora de modificación (`t`), y las borradas dejan su
+     marca: es lo que permite juntar lo de este equipo con lo del Drive sin
+     pisar cambios hechos en otro ni resucitar lo que se borró. */
+  function sanearCaja(x) {
+    const o = x && typeof x === 'object' ? x : {}, vistas = {}, borradas = {};
+    (Array.isArray(o.lista) ? o.lista : []).slice(0, 100).forEach(p => {
+      if (p && esId(p.id) && p.n) vistas[p.id] = {
+        id: p.id, n: String(p.n).slice(0, 40), t: Number(p.t) || 0, diseno: sanearDiseno(p.diseno),
+        membrete: String(p.membrete || '').slice(0, 1000), pie: String(p.pie || '').slice(0, 1000)
+      };
+    });
+    Object.keys(o.borradas && typeof o.borradas === 'object' ? o.borradas : {}).filter(esId).sort().slice(-100)
+      .forEach(k => { borradas[k] = Number(o.borradas[k]) || 0; });
+    return { lista: Object.keys(vistas).sort().map(k => vistas[k]).filter(p => !(borradas[p.id] >= p.t)), borradas };
+  }
+  function caja(nueva) {
+    const u = cuenta(); if (!u) return sanearCaja(null);
+    try {
+      if (nueva) localStorage.setItem(CLAVE_PLANTILLAS + u.id, JSON.stringify(sanearCaja(nueva)));
+      return sanearCaja(JSON.parse(localStorage.getItem(CLAVE_PLANTILLAS + u.id)));
+    } catch (e) { return sanearCaja(null); }
+  }
+  const misPlantillas = () => caja().lista;
+  /** Junta dos cajas: de cada plantilla queda la versión más reciente. */
+  function fusionarCajas(a, b) {
+    const por = {}, borradas = Object.assign({}, a.borradas);
+    a.lista.concat(b.lista).forEach(p => { if (!por[p.id] || p.t > por[p.id].t) por[p.id] = p; });
+    Object.keys(b.borradas).forEach(k => { borradas[k] = Math.max(borradas[k] || 0, b.borradas[k]); });
+    return sanearCaja({ lista: Object.keys(por).map(k => por[k]), borradas });
+  }
+
+  /** Guarda el diseño actual como plantilla propia. Con `id` actualiza esa;
+      sin él, crea una. Devuelve la plantilla, o null si no se pudo. */
+  function guardarPropia(id, nombre) {
+    if (!cuenta()) return null;
+    const C = caja(), vieja = C.lista.find(p => p.id === id);
+    if (!vieja && C.lista.length >= TOPE_PLANTILLAS) return null;
+    let n = String(nombre || (vieja && vieja.n) || '').trim().slice(0, 40);
+    for (let k = 1; !n; k++) {
+      const t = 'Personalizada' + (k > 1 ? ' ' + k : '');
+      if (!C.lista.some(p => p.n === t)) n = t;
+    }
+    const p = {
+      id: vieja ? id : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8),
+      n, t: Math.max(Date.now(), vieja ? vieja.t + 1 : 0), membrete: membrete(), pie: pie()
+    };
+    p.diseno = Object.assign(diseno(), { propia: p.id });
+    C.lista = C.lista.filter(x => x.id !== p.id).concat(p);
+    if (!caja(C).lista.some(x => x.id === p.id)) return null;
+    diseno(p.diseno);
+    pedirSincro();
+    return p;
+  }
+  /** Se llama después de cada edición hecha a mano. */
+  const registrarCambio = () => {
+    const id = diseno().propia;
+    return guardarPropia(misPlantillas().some(p => p.id === id) ? id : '');
+  };
+  function usarPropia(id) {
+    const p = misPlantillas().find(x => x.id === id); if (!p) return;
+    diseno(Object.assign({}, p.diseno, { propia: id })); membrete(p.membrete); pie(p.pie);
+  }
+  function borrarPropia(id) {
+    const C = caja(), p = C.lista.find(x => x.id === id); if (!p) return;
+    C.borradas[id] = Math.max(Date.now(), p.t);
+    C.lista = C.lista.filter(x => x.id !== id);
+    caja(C);
+    if (diseno().propia === id) diseno(Object.assign(diseno(), { propia: '' }));
+    pedirSincro();
+  }
+
+  /* --- copia en el Drive de la cuenta ---
+     Corre sola y nunca abre la ventana de permiso: esa necesita un clic en la
+     ventana principal. Sin Drive conectado las plantillas quedan en este
+     equipo, y suben la próxima vez que se abra un reporte con el Drive listo. */
+  let relojSincro = 0, sincroEnCurso = null, estadoDrive = '';
+  const oyentes = new Set();               // las ventanas de reportes abiertas
+  const contar = e => { estadoDrive = e; oyentes.forEach(fn => { try { fn(); } catch (x) { oyentes.delete(fn); } }); };
+  const driveListo = () => typeof DRIVE !== 'undefined' && DRIVE.hay() && DRIVE.estado().autorizado;
+  function pedirSincro() {
+    clearTimeout(relojSincro);
+    if (cuenta()) relojSincro = setTimeout(sincronizar, 2000);
+  }
+  function sincronizar() {
+    const u = cuenta();
+    if (!u) return Promise.resolve(false);
+    if (!driveListo()) { contar('sin-drive'); return Promise.resolve(false); }
+    if (sincroEnCurso) return sincroEnCurso.then(sincronizar);
+    const op = { auth: { correo: u.email } };
+    sincroEnCurso = (async () => {
+      try {
+        contar('subiendo');
+        const ya = await DRIVE.buscar(ARCHIVO_PLANTILLAS, op);
+        const alla = sanearCaja(ya ? await DRIVE.leer(ya.id, op) : null);
+        const enUso = () => misPlantillas().find(p => p.id === diseno().propia);
+        const antes = enUso(), junto = caja(fusionarCajas(caja(), alla)), ahora = enUso();
+        if (antes && ahora && ahora.t > antes.t) usarPropia(ahora.id);   // la editó en otro equipo
+        if (JSON.stringify(junto) !== JSON.stringify(alla))
+          await DRIVE.escribir(ARCHIVO_PLANTILLAS, junto, { plantillas: junto.lista.length }, op);
+        contar('al-dia');
+        return true;
+      } catch (e) { contar('error'); return false; }
+      finally { sincroEnCurso = null; }
+    })();
+    return sincroEnCurso;
+  }
+  /** La aplicación dice acá qué hacer cuando desde un reporte se pide entrar
+      a la cuenta o conectar el Drive. */
+  let irACuenta = null;
+  const alPedirCuenta = fn => { irACuenta = fn; };
+
+  /** Pone una plantilla de fábrica. Las firmas se cambian solo si nadie
+      escribió unas propias, y el «Elaborado por:» de fábrica del pie se quita
+      cuando la plantilla ya trae ese renglón como firma. */
+  function usarPlantilla(id) {
+    const p = PLANTILLAS.find(x => x.id === id); if (!p) return;
+    const d = diseno(), deFabrica = !d.firmas.length || PLANTILLAS.some(x => x.firmas.join() === d.firmas.join());
+    diseno(Object.assign(d, { estilo: p.id, letra: p.letra, firmas: deFabrica ? p.firmas : d.firmas, propia: '' }));
+    if (p.firmas.length && pie() === PIE_DEF) pie('');
+    else if (!p.firmas.length && deFabrica && pie() === '') pie(null);
+  }
+  /** Letra blanca o negra, la que se lea sobre ese color. */
+  const letraSobre = c => (parseInt(c.slice(1, 3), 16) * 299 + parseInt(c.slice(3, 5), 16) * 587 +
+    parseInt(c.slice(5, 7), 16) * 114) / 1000 > 150 ? '#000000' : '#ffffff';
+  /* «Ing. Ana Rojas | Supervisora»: la barra separa nombre y cargo */
+  const partesFirma = l => l.split('|').map(x => x.trim()).filter(Boolean).slice(0, 2);
+  const firmasHTML = () => diseno().firmas.map(l => '<div>' + partesFirma(l).map(esc).join('<br>') + '</div>').join('');
 
   function cabecera(titulo) {
     const P = MOTOR.proyecto();
@@ -120,89 +369,365 @@ const REP = (() => {
       esc(P.tc) + ' · Moneda: ' + esc(P.moneda) + '</span></div></div>';
   }
 
-  /** Abre el reporte en una ventana aparte, con su barra: imprimir o guardar
-      en PDF, tamaño de hoja y cerrar. Los botones se enganchan desde acá —no
-      con onclick en el HTML— porque la ventana hereda la política de
-      seguridad de la aplicación, que no deja correr código escrito adentro. */
-  function abrir(titulo, html) {
+  /* ---------------- armado de las hojas ----------------
+     Reparte el reporte en hojas del tamaño elegido, cada una con su cabecera,
+     su pie y su número. Primero se arma entero en `#medir`, con el ancho útil
+     de la hoja, y se miden todas las piezas de una vez; después se mueven a
+     las hojas. Una tabla se corta entre filas y repite sus títulos. */
+  const PX = 96 / 25.4;                    // px de CSS por milímetro
+  function paginar(d, cab, html, holgura) {
+    const D = diseno(), H = HOJAS_PAPEL[D.hoja], echada = D.orient === 'landscape';
+    const an = echada ? H.al : H.an, al = echada ? H.an : H.al, mg = D.estilo === 'compacta' ? 8 : 12;
+    const medir = d.getElementById('medir'), destino = d.getElementById('hojas');
+    const poner = (k, v) => d.body.style.setProperty(k, v + 'mm');
+    poner('--an', an); poner('--al', al); poner('--mg', mg);
+    d.getElementById('tamHoja').textContent = '@page{size:' + D.hoja + ' ' + D.orient + ';margin:0}';
+
+    const firmas = firmasHTML();
+    medir.style.width = (an - 2 * mg) + 'mm';
+    medir.innerHTML = '<div class="cab">' + cab + '</div><div class="cuerpo">' + html +
+      (firmas ? '<div class="firmas">' + firmas + '</div>' : '') + '</div><div class="pie"><span>' + pieHTML() +
+      '</span><span class="num"></span></div>';
+    const [cabEl, cuerpo, pieEl] = medir.children, caja = x => x.getBoundingClientRect();
+    cabEl.querySelectorAll('.cred').forEach(x => { x.innerHTML = membreteHTML(); });
+
+    /* Una tabla más ancha que la hoja (curva S de muchos meses) se achica. */
+    const tablas = Array.from(cuerpo.querySelectorAll('table')), util = (an - 2 * mg) * PX;
+    const letra = parseFloat(d.defaultView.getComputedStyle(d.body).getPropertyValue('--t')) || 10;
+    tablas.forEach(t => {
+      for (let k = 0, px = letra; k < 6 && caja(t).width > util + 1; k++) {
+        t.classList.add('ajustada');
+        px = Math.max(4, px * Math.min(0.95, util / caja(t).width));
+        t.style.setProperty('--t', px.toFixed(2) + 'px');
+      }
+    });
+    /* Anchos fijos: cada pedazo de la tabla tiene que salir con las mismas
+       columnas que la tabla entera. */
+    const anchos = tablas.map(t => {
+      const filas = Array.from(t.rows), nc = r => Array.from(r.cells).reduce((a, c) => a + c.colSpan, 0);
+      const max = filas.reduce((a, r) => Math.max(a, nc(r)), 0);
+      const guia = filas.find(r => r.cells.length === max);
+      return guia ? Array.from(guia.cells).map(c => caja(c).width) : null;
+    });
+    tablas.forEach((t, i) => {
+      if (!anchos[i] || !anchos[i].some(Boolean)) return;
+      const g = d.createElement('colgroup');
+      anchos[i].forEach(a => { const c = d.createElement('col'); c.style.width = a + 'px'; g.appendChild(c); });
+      t.insertBefore(g, t.firstChild); t.classList.add('fija');
+    });
+
+    /* Las piezas que no se parten, en orden, con su posición y los elementos
+       que las envuelven (para rehacerlos en la hoja que les toque). */
+    const U = [];
+    const pieza = (el, cadena, mas) => {
+      const r = caja(el);
+      U.push(Object.assign({ el, cadena, top: r.top, bottom: r.bottom, repite: 0 }, mas));
+    };
+    const recorrer = (padre, cadena, sobra) => Array.from(padre.children).forEach(el => {
+      if (el.matches('.apu')) {
+        const r = caja(el), desde = U.length, dentro = el.firstElementChild;
+        recorrer(el, cadena.concat(el), dentro ? caja(dentro).top - r.top : 0);
+        if (!U[desde]) return;
+        const ant = el.previousElementSibling;
+        Object.assign(U[desde], { top: r.top, repite: 0, grupo: r.bottom, salto: el.matches('.b2') && !!ant && ant.matches('.b2') });
+      } else if (el.matches('table') && el.rows.length > (el.tHead ? el.tHead.rows.length : 0)) {
+        const r = caja(el), titulos = el.tHead ? caja(el.tHead).height : 0;
+        let primera = true;
+        Array.from(el.children).filter(x => x.matches('tbody,tfoot')).forEach(sec => Array.from(sec.rows).forEach(tr => {
+          pieza(tr, cadena.concat(el, sec), { pega: tr.matches('.mod'), repite: titulos + sobra });
+          if (primera) Object.assign(U[U.length - 1], { top: r.top, repite: sobra });
+          primera = false;
+        }));
+      } else pieza(el, cadena, { pega: /^H\d$/.test(el.tagName), salto: el.matches('h2.salto'), repite: sobra });
+    });
+    recorrer(cuerpo, [], 0);
+
+    const cabe = al * PX - 2 * mg * PX - caja(cabEl).height - caja(pieEl).height - holgura;
+    const hojas = [];
+    let hoja = null, inicio = 0, extra = 0, clones = null;
+    const nueva = u => {
+      hoja = d.createElement('section'); hoja.className = 'hoja';
+      hoja.appendChild(cabEl.cloneNode(true));
+      hoja.appendChild(d.createElement('div')).className = 'cuerpo';
+      hoja.appendChild(pieEl.cloneNode(true));
+      hojas.push(hoja); clones = new Map();
+      inicio = u ? u.top : 0; extra = u ? u.repite : 0;
+    };
+    U.forEach((u, i) => {
+      let j = i; while (U[j].pega && U[j + 1]) j++;      // un título no queda solo al final de la hoja
+      const entra = fin => fin - inicio + extra <= cabe;
+      if (!hoja || u.salto || !entra(U[j].bottom) ||
+        (u.grupo && !entra(u.grupo) && u.grupo - u.top <= cabe)) nueva(u);
+      let en = hoja.children[1];
+      u.cadena.forEach(x => {
+        if (!clones.has(x)) {
+          const c = x.cloneNode(false);
+          if (x.matches('table')) Array.from(x.children).filter(k => k.matches('colgroup,thead')).forEach(k => c.appendChild(k.cloneNode(true)));
+          en.appendChild(c); clones.set(x, c);
+        }
+        en = clones.get(x);
+      });
+      en.appendChild(u.el);
+    });
+    if (!hoja) nueva(null);
+    hojas.forEach((h, i) => { h.querySelector('.pie .num').textContent = 'Pág. ' + (i + 1) + ' de ' + hojas.length; });
+    destino.replaceChildren.apply(destino, hojas);
+    medir.innerHTML = '';
+    /* si algo quedó pisando el pie, se rehace con más aire */
+    const pisa = holgura < 60 && hojas.some(h => {
+      const b = h.children[1].lastElementChild;
+      return b && h.children[1].querySelectorAll('tr').length + h.children[1].children.length > 1 &&
+        caja(b).bottom > caja(h.children[2]).top + 1;
+    });
+    return pisa ? paginar(d, cab, html, holgura + 18) : hojas.length;
+  }
+
+  /** Abre el reporte en una ventana aparte, con su barra (Excel, imprimir,
+      PDF, hoja) y el panel de plantilla, encabezado y pie. Los botones se enganchan
+      desde acá —no con onclick en el HTML— porque la ventana hereda la
+      política de seguridad de la aplicación, que no deja correr código
+      escrito adentro.
+      @param {Function} [hojas] arma las hojas del mismo reporte para Excel */
+  function abrir(titulo, html, hojas) {
     const P = MOTOR.proyecto();
     const w = window.open('', '_blank');
     if (!w) { alert('El navegador bloqueó la ventana emergente. Habilite las ventanas emergentes para este archivo.'); return; }
     const cab = CAB !== null ? cabecera(CAB) : '';
     CAB = null;
+    const op = (v, t) => '<option value="' + v + '">' + t + '</option>';
+    const cm = v => (v / 10).toFixed(1).replace('.', ',');
     w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>' +
       esc(titulo) + '</title>' + CSS + '</head><body>' +
       '<div class="barra"><b>' + esc(titulo) + '</b><span class="esp"></span>' +
-      '<label>Hoja <select id="repHoja"><option value="letter">Carta</option><option value="A4">A4</option>' +
-      '<option value="legal">Oficio</option></select></label>' +
-      '<button id="repMembrete">Encabezado</button>' +
-      '<button id="repPie">Pie de página</button>' +
+      '<span id="repFormato"></span><button class="nav" id="hojaAnt" aria-label="Hoja anterior">◀</button>' +
+      '<label>Hoja <input type="text" inputmode="numeric" id="hojaNum" aria-label="Ir a la hoja número"> de <b id="hojaTot">1</b></label>' +
+      '<button class="nav" id="hojaSig" aria-label="Hoja siguiente">▶</button><span class="esp"></span>' +
+      '<button id="repPanel" aria-expanded="false" aria-controls="panel">Plantilla, encabezado y pie</button>' +
+      (hojas ? '<button id="repExcel">Descargar Excel</button>' : '') +
       '<button id="repImprimir">Imprimir</button><button class="pri" id="repPdf">Guardar en PDF</button>' +
       '<button id="repCerrar">Cerrar</button></div>' +
-      '<div class="papel" data-hoja="letter"><table class="marco"><thead><tr><td>' + cab + '</td></tr></thead>' +
-      '<tbody><tr><td>' + html + '</td></tr></tbody>' +
-      '<tfoot><tr><td><div class="pie">' + pieHTML() + '<br>Generado con OpenBOQ</div></td></tr></tfoot></table></div></body></html>');
+      '<aside class="panel" id="panel" aria-label="Plantilla, encabezado y pie" hidden>' +
+      '<h4>Plantilla</h4><div class="modelos" id="modelos"></div>' +
+      '<h4>Mis plantillas personalizadas</h4><div id="propias"></div>' +
+      '<h4>Hoja y letra</h4>' +
+      '<label>Tamaño <select id="repHoja">' + Object.keys(HOJAS_PAPEL).map(k => { const x = HOJAS_PAPEL[k];
+        return op(k, x.n + ' (' + cm(x.an) + ' × ' + cm(x.al) + ' cm)'); }).join('') + '</select></label>' +
+      '<label>Orientación <select id="repOrient">' + op('portrait', 'Vertical') + op('landscape', 'Horizontal') + '</select></label>' +
+      '<label>Letra <select id="repLetra">' + op('chica', 'Chica') + op('normal', 'Normal') + op('grande', 'Grande') + '</select></label>' +
+      '<h4>Encabezado</h4><p>Hasta 6 líneas: entidad, empresa o profesional, matrícula, teléfono. La primera va en negrita.</p>' +
+      '<textarea id="txEnc" rows="4" aria-label="Encabezado"></textarea>' +
+      '<h4>Pie de página</h4><p>Hasta 6 líneas. Se repite en cada hoja.</p>' +
+      '<textarea id="txPie" rows="3" aria-label="Pie de página"></textarea>' +
+      '<h4>Firmas</h4><p>Una por línea, hasta 4, al final del reporte. Para poner nombre y cargo: Nombre | Cargo.</p>' +
+      '<textarea id="txFir" rows="3" aria-label="Firmas"></textarea>' +
+      '<p style="margin-top:12px"><button id="repFabrica">Volver al diseño de OpenBOQ</button></p></aside>' +
+      '<main id="hojas"></main><div id="medir" aria-hidden="true">' + cab + html + '</div></body></html>');
     w.document.close();
     const d = w.document;
     if (typeof d.getElementById !== 'function') return;
     const $d = id => d.getElementById(id);
-    if ($d('repImprimir')) $d('repImprimir').addEventListener('click', () => { w.focus(); w.print(); });
+    if (!$d('panel')) return;
+    const al = (id, ev, fn) => $d(id).addEventListener(ev, fn);
+
+    const avisar = (texto) => {
+      const viejo = $d('avisoPdf'); if (viejo) viejo.remove();
+      const a = d.createElement('div');
+      a.id = 'avisoPdf'; a.className = 'aviso-pdf'; a.setAttribute('role', 'status');
+      a.innerHTML = texto;
+      d.body.appendChild(a);
+      setTimeout(() => a.remove(), 9000);
+    };
+
+    /* --- en qué hoja se está, e ir a otra --- */
+    let total = 1, actual = 1;
+    const raiz = d.documentElement, BARRA = 50;
+    const marcar = () => {
+      if (d.activeElement !== $d('hojaNum')) $d('hojaNum').value = actual;
+      $d('hojaTot').textContent = total;
+      $d('hojaAnt').disabled = actual <= 1; $d('hojaSig').disabled = actual >= total;
+    };
+    const irA = n => {
+      actual = Math.min(total, Math.max(1, Math.round(n) || 1));
+      const h = $d('hojas').children[actual - 1];
+      raiz.scrollTop = actual === 1 ? 0 : raiz.scrollTop + h.getBoundingClientRect().top - BARRA;
+      marcar();
+    };
+    w.addEventListener('scroll', () => {
+      const L = $d('hojas').children, medio = w.innerHeight * 0.4;
+      let a = 0, b = L.length - 1;                      // la última que ya pasó la línea de lectura
+      while (a < b) { const m = (a + b + 1) >> 1; if (L[m].getBoundingClientRect().top <= medio) a = m; else b = m - 1; }
+      if (a + 1 !== actual) { actual = a + 1; marcar(); }
+    }, { passive: true });
+    al('hojaAnt', 'click', () => irA(actual - 1));
+    al('hojaSig', 'click', () => irA(actual + 1));
+    al('hojaNum', 'focus', e => e.target.select());
+    const pedida = () => { const n = parseInt($d('hojaNum').value, 10); $d('hojaNum').value = actual; if (n) irA(n); $d('hojaNum').value = actual; };
+    al('hojaNum', 'keydown', e => { if (e.key === 'Enter') { pedida(); e.target.select(); } });
+    al('hojaNum', 'change', pedida);
+
+    /* la hoja entra a lo ancho de la ventana; al imprimir va a tamaño real */
+    const ajustarZoom = () => {
+      const D = diseno(), H = HOJAS_PAPEL[D.hoja], ancho = (D.orient === 'landscape' ? H.al : H.an) * PX;
+      const libre = raiz.clientWidth - ($d('panel').hidden || w.innerWidth <= 900 ? 0 : 310) - 16;
+      d.body.style.setProperty('--z', libre > 0 ? Math.max(0.3, Math.min(1, libre / ancho)).toFixed(3) : 1);
+    };
+    w.addEventListener('resize', ajustarZoom);
+
+    /* pinta el diseño y arma las hojas; los números no se vuelven a calcular */
+    let relojPintar = 0;
+    const pintar = () => {
+      w.clearTimeout(relojPintar); relojPintar = 0;
+      const D = diseno(), b = d.body, donde = actual, antes = total;
+      b.dataset.estilo = D.estilo; b.dataset.letra = D.letra;
+      b.style.setProperty('--c', D.color); b.style.setProperty('--ct', letraSobre(D.color));
+      $d('repFormato').textContent = HOJAS_PAPEL[D.hoja].n + ' ' + (D.orient === 'landscape' ? 'horizontal' : 'vertical');
+      total = paginar(d, cab, html, 6);
+      ajustarZoom();
+      if (donde > 1) irA(total === antes ? donde : donde / antes * total); else marcar();
+    };
+    /* Cambió solo el texto del encabezado o del pie: si ocupa el mismo alto se
+       escribe en cada hoja, sin repartir de nuevo todo el reporte. */
+    const retocar = () => {
+      const L = $d('hojas').children, alto = () => ['.cab', '.pie'].map(q => L[0].querySelector(q).getBoundingClientRect().height.toFixed(1)).join();
+      const poner = h => {
+        h.querySelectorAll('.cred').forEach(x => { x.innerHTML = membreteHTML(); });
+        h.querySelector('.pie').firstElementChild.innerHTML = pieHTML();
+      };
+      const antes = alto(); poner(L[0]);
+      if (alto() !== antes) return false;
+      Array.from(L).forEach(poner); relojPintar = 0;
+      return true;
+    };
+    const alDia = () => { if (relojPintar) pintar(); };   // antes de imprimir
+
+    /* pone en los controles lo que está guardado */
+    const listar = () => {
+      const D = diseno(), u = cuenta(), L = misPlantillas(), propia = L.some(p => p.id === D.propia) ? D.propia : '';
+      const marca = si => ' aria-pressed="' + si + '"' + (si ? ' class="on"' : '');
+      $d('modelos').innerHTML = PLANTILLAS.map(p =>
+        '<button data-pl="' + p.id + '"' + marca(!propia && p.id === D.estilo) + '>' + p.n + '</button>').join('');
+      if (!u) {
+        $d('propias').innerHTML = '<p>Con su cuenta puede crear plantillas personalizadas: cada cambio de hoja, letra, encabezado, ' +
+          'pie o firmas se guarda solo y se copia a su Google Drive.</p><p>Sin entrar puede cambiar e imprimir, pero no guardar plantillas.</p>' +
+          '<div class="fila"><button disabled>＋ Nueva plantilla</button>' + (irACuenta ? '<button data-cuenta="1">Entrar con Google</button>' : '') + '</div>';
+        return;
+      }
+      const est = driveListo() ? { subiendo: 'Guardando en su Drive…', 'al-dia': 'Guardadas en su Drive.',
+        error: 'Guardadas en este equipo. No se pudo usar su Drive: se reintenta con el próximo cambio.' }[estadoDrive] || ''
+        : 'Guardadas en este equipo. Conecte su Drive para tenerlas en su cuenta.';
+      $d('propias').innerHTML = (L.length ? L.map(p => '<div class="fila" data-id="' + p.id + '"><button data-usar="1"' +
+        marca(p.id === propia) + '>' + esc(p.n) + '</button><button data-nombre="1" aria-label="Cambiar nombre de ' + esc(p.n) +
+        '" title="Cambiar nombre">✎</button><button data-borrar="1" aria-label="Borrar ' + esc(p.n) + '" title="Borrar">✕</button></div>').join('')
+        : '<p>Cambie la hoja, la letra o los textos: se guarda sola como plantilla personalizada.</p>') +
+        '<div class="fila"><button data-nueva="1">＋ Nueva plantilla con este diseño</button></div>' +
+        (L.length ? '<p>' + est + '</p>' : '') +
+        (!driveListo() && irACuenta ? '<button data-cuenta="1">Conectar mi Drive</button>' : '');
+    };
+    const llenar = () => {
+      const D = diseno();
+      $d('txEnc').value = membrete(); $d('txPie').value = pie(); $d('txFir').value = D.firmas.join(SALTO);
+      $d('repHoja').value = D.hoja; $d('repOrient').value = D.orient; $d('repLetra').value = D.letra;
+      listar();
+    };
+    const todo = () => { llenar(); pintar(); };
+
+    const mostrarPanel = si => {
+      $d('panel').hidden = !si; d.body.classList.toggle('con-panel', si);
+      $d('repPanel').setAttribute('aria-expanded', String(si));
+      ajustarZoom();
+    };
+    mostrarPanel(w.innerWidth > 1150);
+    todo();
+    al('repPanel', 'click', () => mostrarPanel($d('panel').hidden));
+
+    /* una edición a mano: queda en la plantilla personalizada, si hay cuenta */
+    const editado = () => {
+      if (!registrarCambio() && cuenta() && misPlantillas().length >= TOPE_PLANTILLAS)
+        avisar('Ya tiene ' + TOPE_PLANTILLAS + ' plantillas. Borre una para guardar este diseño.');
+      if (!$d('propias').querySelector('input')) listar();
+    };
+    const cambiar = x => { diseno(Object.assign(diseno(), x)); editado(); pintar(); };
+    const alEscribir = (id, fn) => al(id, 'input', e => {
+      fn(e.target.value); editado();
+      w.clearTimeout(relojPintar); relojPintar = w.setTimeout(() => { if (id === 'txFir' || !retocar()) pintar(); }, 250);
+    });
+
+    al('modelos', 'click', e => {
+      const b = e.target.closest('[data-pl]'); if (!b) return;
+      usarPlantilla(b.dataset.pl); todo();
+    });
+    al('propias', 'click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const fila = b.closest('[data-id]'), id = fila && fila.dataset.id;
+      if (b.dataset.cuenta) { w.close(); window.focus(); irACuenta(); }
+      else if (b.dataset.usar) { usarPropia(id); todo(); }
+      else if (b.dataset.nueva) {
+        const p = guardarPropia('');
+        listar();
+        if (p) renombrar(p.id);
+        else avisar('No se pudo guardar. El máximo es ' + TOPE_PLANTILLAS + ' plantillas.');
+      } else if (b.dataset.nombre) renombrar(id);
+      else if (b.dataset.borrar && b.dataset.seguro) { borrarPropia(id); listar(); }
+      else if (b.dataset.borrar) { b.dataset.seguro = '1'; b.textContent = '¿Borrar?'; }
+    });
+    /* el nombre se cambia ahí mismo, en su renglón */
+    const renombrar = id => {
+      const fila = $d('propias').querySelector('[data-id="' + id + '"]'), p = misPlantillas().find(x => x.id === id);
+      if (!fila || !p) return;
+      fila.innerHTML = '<input type="text" maxlength="40" aria-label="Nombre de la plantilla">';
+      const i = fila.firstChild; let listo = false;
+      i.value = p.n; i.focus(); i.select();
+      const fin = guardar => {
+        if (listo) return; listo = true;
+        const C = caja(), q = C.lista.find(x => x.id === id), n = i.value.trim();
+        if (guardar && q && n && n !== q.n) { q.n = n; q.t = Math.max(Date.now(), q.t + 1); caja(C); pedirSincro(); }
+        listar();
+      };
+      i.addEventListener('keydown', e => { if (e.key === 'Enter') fin(true); else if (e.key === 'Escape') fin(false); });
+      i.addEventListener('blur', () => fin(true));
+    };
+
+    alEscribir('txEnc', membrete);
+    alEscribir('txPie', pie);
+    alEscribir('txFir', t => diseno(Object.assign(diseno(), { firmas: t.split(SALTO) })));
+    al('repHoja', 'change', e => cambiar({ hoja: e.target.value }));
+    al('repOrient', 'change', e => cambiar({ orient: e.target.value }));
+    al('repLetra', 'change', e => cambiar({ letra: e.target.value }));
+    al('repFabrica', 'click', () => { diseno(null); membrete(null); pie(null); todo(); });
+
+    /* lo que llegue del Drive (otro equipo, la misma cuenta) */
+    let visto = JSON.stringify([diseno(), membrete(), pie()]);
+    const alSincro = () => {
+      if (w.closed) { oyentes.delete(alSincro); return; }
+      if ($d('propias').querySelector('input')) return;
+      const ya = JSON.stringify([diseno(), membrete(), pie()]);
+      if (estadoDrive === 'subiendo') visto = ya;
+      if (estadoDrive === 'al-dia' && ya !== visto && d.activeElement.tagName !== 'TEXTAREA') { visto = ya; todo(); }
+      else listar();
+    };
+    oyentes.add(alSincro);
+    sincronizar();
+
+    al('repImprimir', 'click', () => { alDia(); w.focus(); w.print(); });
     /* El navegador no deja elegir el destino desde la página: se abre el
        mismo diálogo y se avisa qué tocar. El nombre del archivo sale del
        título de la ventana. */
-    if ($d('repPdf')) $d('repPdf').addEventListener('click', () => {
-      if (!$d('avisoPdf')) {
-        const a = d.createElement('div');
-        a.id = 'avisoPdf'; a.className = 'aviso-pdf';
-        a.innerHTML = 'En el cuadro de impresión, en <b>Destino</b>, elija <b>Guardar como PDF</b> y pulse <b>Guardar</b>.';
-        d.body.appendChild(a);
-        setTimeout(() => { if (a.parentNode) a.parentNode.removeChild(a); }, 9000);
-      }
+    al('repPdf', 'click', () => {
+      avisar('En el cuadro de impresión, en <b>Destino</b>, elija <b>Guardar como PDF</b> y pulse <b>Guardar</b>.');
+      alDia();
       setTimeout(() => { w.focus(); w.print(); }, 350);
     });
-    if ($d('repCerrar')) $d('repCerrar').addEventListener('click', () => w.close());
-    /* editar el encabezado propio sin salir del reporte */
-    if ($d('repMembrete')) $d('repMembrete').addEventListener('click', () => {
-      let caja = $d('cajaMembrete');
-      if (caja) { caja.remove(); return; }
-      caja = d.createElement('div');
-      caja.id = 'cajaMembrete'; caja.className = 'aviso-pdf';
-      caja.innerHTML = '<b>Encabezado de sus reportes</b><br><span style="font-size:11px">Hasta 6 líneas: empresa o ' +
-        'profesional, matrícula, teléfono, ciudad. La primera va en negrita. Se guarda en este navegador.</span>' +
-        '<textarea rows="5" style="width:100%;margin:6px 0;font:12px Arial"></textarea>' +
-        '<div style="display:flex;gap:6px;justify-content:flex-end"><button data-m="def">Volver al de OpenBOQ</button>' +
-        '<button data-m="ok" style="background:#1a4b8c;color:#fff;border:0;padding:4px 10px">Guardar</button></div>';
-      d.body.appendChild(caja);
-      const ta = caja.querySelector('textarea');
-      ta.value = membrete();
-      const poner = () => d.querySelectorAll('.cred').forEach(c => { c.innerHTML = membreteHTML(); });
-      caja.querySelector('[data-m="ok"]').addEventListener('click', () => { membrete(ta.value); poner(); caja.remove(); });
-      caja.querySelector('[data-m="def"]').addEventListener('click', () => { membrete(''); poner(); caja.remove(); });
-      ta.focus();
-    });
-    /* editar el pie de página sin salir del reporte */
-    if ($d('repPie')) $d('repPie').addEventListener('click', () => {
-      let caja = $d('cajaPie');
-      if (caja) { caja.remove(); return; }
-      caja = d.createElement('div');
-      caja.id = 'cajaPie'; caja.className = 'aviso-pdf';
-      caja.innerHTML = '<b>Pie de página de sus reportes</b><br><span style="font-size:11px">Hasta 6 líneas: "Elaborado por", "Revisado por", "Aprobado por", etc. ' +
-        'Se guarda en este navegador. "Generado con OpenBOQ" se mantiene automáticamente.</span>' +
-        '<textarea rows="5" style="width:100%;margin:6px 0;font:12px Arial"></textarea>' +
-        '<div style="display:flex;gap:6px;justify-content:flex-end"><button data-p="def">Volver al de OpenBOQ</button>' +
-        '<button data-p="ok" style="background:#1a4b8c;color:#fff;border:0;padding:4px 10px">Guardar</button></div>';
-      d.body.appendChild(caja);
-      const ta = caja.querySelector('textarea');
-      ta.value = pie();
-      const poner = () => d.querySelectorAll('.pie').forEach(c => { c.innerHTML = pieHTML() + '<br>Generado con OpenBOQ'; });
-      caja.querySelector('[data-p="ok"]').addEventListener('click', () => { pie(ta.value); poner(); caja.remove(); });
-      caja.querySelector('[data-p="def"]').addEventListener('click', () => { pie(''); poner(); caja.remove(); });
-      ta.focus();
-    });
-    if ($d('repHoja')) $d('repHoja').addEventListener('change', e => {
-      $d('tamHoja').textContent = '@page{size:' + e.target.value + '}';
-      d.querySelector('.papel').dataset.hoja = e.target.value;
-    });
+    al('repCerrar', 'click', () => w.close());
+
+    /* Las hojas se arman al abrir: si después se cambia el presupuesto en la
+       otra ventana, el Excel sigue siendo el del reporte que se está viendo. */
+    if (hojas) {
+      const armadas = hojas(), nombre = nombreArchivo(P.nombre) + '_' + nombreArchivo(titulo) + '.xlsx';
+      al('repExcel', 'click', () => {
+        descargar(nombre, excelVestido(armadas), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        avisar('Excel generado: <b>' + esc(nombre) + '</b>. Búsquelo en sus descargas.');
+      });
+    }
   }
 
   /* Escapa TODO lo que puede romper el HTML, no solo los signos de mayor y
@@ -255,7 +780,7 @@ const REP = (() => {
     h += '<p style="font-size:10px"><b>Son:</b> ' + literal(MOTOR.conv(gran)) + ' ' +
       (P.moneda === 'Bs' ? 'BOLIVIANOS' : 'DÓLARES AMERICANOS') + '.</p>';
     
-    abrir('B-1 Presupuesto general', h);
+    abrir('B-1 Presupuesto general', h, () => [hPresupuesto()]);
   }
 
   /* ---------------- B-2 · ANÁLISIS DE PRECIOS UNITARIOS ---------------- */
@@ -325,7 +850,7 @@ const REP = (() => {
         '<td class="n">' + f(a.pu) + '</td></tr>';
       h += '</tbody></table></div>';
     });
-    abrir('B-2 Análisis de precios unitarios', h);
+    abrir('B-2 Análisis de precios unitarios', h, () => [hAnalisis(unItem)]);
   }
   const fila = (t, v) => '<tr><td colspan="5" class="n">' + t + '</td><td class="n">' + f(v) + '</td></tr>';
 
@@ -404,7 +929,7 @@ const REP = (() => {
       h += '</tbody></table>';
     });
     
-    abrir('B-3 Precios elementales', h);
+    abrir('B-3 Precios elementales', h, () => [hElementales()]);
   }
 
   /* ---------------- REQUERIMIENTO DE INSUMOS ---------------- */
@@ -436,7 +961,7 @@ const REP = (() => {
     });
     h += '<table><tr class="tot"><td class="n" style="width:70%">COSTO DIRECTO TOTAL DE INSUMOS (' + P.moneda + ')</td>' +
       '<td class="n">' + f(tot) + '</td></tr></table>';
-    abrir('Requerimiento de insumos', h);
+    abrir('Requerimiento de insumos', h, () => [hInsumosGeneral()]);
   }
 
   /* ---------------- CÓMPUTOS MÉTRICOS ---------------- */
@@ -465,7 +990,7 @@ const REP = (() => {
         MOTOR.fmt(MOTOR.totalComputos(it), 3) + '</td></tr></tfoot></table>';
     }));
     if (!hay) return alert('Todavía no se cargaron cómputos métricos en ningún ítem.');
-    abrir('Cómputos métricos', h);
+    abrir('Cómputos métricos', h, () => [hComputos()]);
   }
 
   /* ---------------- RESUMEN POR MÓDULOS ---------------- */
@@ -484,7 +1009,7 @@ const REP = (() => {
     h += '</tbody><tfoot><tr class="tot"><td colspan="3" class="n">TOTAL</td><td class="n">' + f(tot) +
       '</td><td class="n">100.00</td></tr></tfoot></table>';
     
-    abrir('Resumen por módulos', h);
+    abrir('Resumen por módulos', h, () => [hModulos()]);
   }
 
   /* ---------------- RESUMEN GENERAL POR PARÁMETRO ----------------
@@ -522,7 +1047,7 @@ const REP = (() => {
       '<tr><td></td><td colspan="2">Total presupuesto:</td><td class="n">' + f(ex.total) + '</td><td class="n">100.00</td></tr>' +
       '</tfoot></table>';
     
-    abrir('Resumen general por parámetro', h);
+    abrir('Resumen general por parámetro', h, () => [hResumenGeneral()]);
   }
 
   /* ---------------- COSTOS DIRECTOS E INDIRECTOS ----------------
@@ -627,7 +1152,7 @@ const REP = (() => {
       'del Formulario B-2, que lo deja dentro de la mano de obra, el costo directo sería ' + f(CD + t.iva) +
       ' (el «subtotal» de los análisis).</p>';
     
-    abrir('Resumen de costos directos', h);
+    abrir('Resumen de costos directos', h, () => [hCostosDirectos()]);
   }
 
   /* rangos referenciales usuales en Bolivia, sobre el costo directo */
@@ -691,7 +1216,7 @@ const REP = (() => {
       'aplicada); impuestos 4–5 % y total de indirectos 19–33 %, sobre el costo directo. Son orientativos: cada proyecto ' +
       'justifica los suyos.</p>';
     
-    abrir('Resumen de costos indirectos', h);
+    abrir('Resumen de costos indirectos', h, () => [hCostosIndirectos()]);
   }
 
   /* ---------------- CRONOGRAMA Y CURVA S ---------------- */
@@ -742,7 +1267,7 @@ const REP = (() => {
       '</tbody></table>';
     h += '<h2>CURVA "S"</h2>' + svgCurvaS(S);
     h += '<p style="font-size:10px"><b>Monto total programado:</b> ' + f(tot) + ' ' + P.moneda + '</p>';
-    abrir('Cronograma y curva S', h);
+    abrir('Cronograma y curva S', h, () => [hCrono()]);
   }
 
   function svgCurvaS(S) {
@@ -850,11 +1375,12 @@ const REP = (() => {
   }
 
   /* --- 3. Análisis de precios unitarios --- */
-  function hAnalisis() {
+  function hAnalisis(unItem) {
     const P = MOTOR.proyecto();
     const h = nuevaHoja('Análisis de precios', 'Análisis de precios unitarios', [6, 52, 8, 13, 15, 17]);
     let n = 0;
     P.modulos.forEach(m => m.items.forEach(it => {
+      if (unItem && it !== unItem) return;
       n++;
       const a = MOTOR.analisis(it);
       h.fila([cel('Ítem ' + n + ':  ' + it.desc, EST.grupo, 6)]);
@@ -1116,11 +1642,16 @@ const REP = (() => {
       cel(P.plazo + ' días calendario', EST.totT, 2), cel('', EST.totT)]);
     h.blanco();
     const S = MOTOR.curvaS();
-    h.fila([cel('Curva "S" — avance programado', EST.grupo, Math.max(6, S.length + 1))]);
-    h.fila([cel('Período (mes)', EST.encab)].concat(S.map(x => cel(x.i, EST.encab))));
-    h.fila([cel('Monto del período', EST.etiqueta)].concat(S.map(x => xn(x.monto))));
-    h.fila([cel('Acumulado', EST.etiqueta)].concat(S.map(x => xn(x.acum))));
-    h.fila([cel('% acumulado', EST.etiqueta)].concat(S.map(x => num(x.pct))));
+    /* el rótulo ocupa las dos primeras columnas (la primera sola lo cortaba) y
+       cada mes tiene ancho para su monto: si no, Excel muestra ##### */
+    h.sinTitulos = true;      // al imprimir, los títulos del cronograma no van sobre la curva S
+    h.anchos[5] = 14;
+    while (h.anchos.length < S.length + 2) h.anchos.push(14);
+    h.fila([cel('Curva "S" — avance programado', EST.grupo, Math.max(6, S.length + 2))]);
+    h.fila([cel('Período (mes)', EST.encab, 2)].concat(S.map(x => cel(x.i, EST.encab))));
+    h.fila([cel('Monto del período', EST.etiqueta, 2)].concat(S.map(x => xn(x.monto))));
+    h.fila([cel('Acumulado', EST.etiqueta, 2)].concat(S.map(x => xn(x.acum))));
+    h.fila([cel('% acumulado', EST.etiqueta, 2)].concat(S.map(x => num(x.pct))));
     return h;
   }
 
@@ -1287,6 +1818,59 @@ const REP = (() => {
     return datos;
   }
 
+  /**
+   * El Excel de UN reporte, vestido como la ventana que lo muestra: encabezado
+   * y pie propios, firmas, color y hoja de la plantilla. Trabaja sobre copias,
+   * así se puede bajar varias veces cambiando el diseño.
+   */
+  function excelVestido(armadas) {
+    const D = diseno(), centrado = D.estilo === 'institucional';
+    const hojas = armadas.map(o => {
+      const h = new XLSX.Hoja(o.n, o.anchos), nc = o.anchos.length;
+      const arriba = membrete() ? membrete().split(SALTO).map((l, i) => [cel(l, centrado ? (i ? EST.ctrN : EST.ctrB)
+        : (i ? EST.normal : EST.etiqueta), nc)]).concat([[]]) : [];
+      /* con la primera columna angosta (la del Nº) «Proyecto:» salía cortado:
+         rótulo y dato van juntos en una celda a todo el ancho */
+      h.filas = arriba.concat(o.filas.map((f, i) => i < 7 && o.anchos[0] < 16 && f.length === 2 &&
+        f[0].s === EST.etiqueta && f[1].s === EST.normal ? [cel(f[0].v + ' ' + f[1].v, EST.normal, nc)] : f));
+      h.congelar = o.congelar ? o.congelar + arriba.length : 0;
+      h.sinTitulos = o.sinTitulos;
+      h.pagina = { papel: HOJAS_PAPEL[D.hoja].papel, orient: D.orient };
+      if (D.firmas.length) {
+        h.blanco().blanco().blanco().blanco();
+        const F = D.firmas.map(partesFirma).filter(x => x.length), tr = repartir(o.anchos, F.length);
+        [0, 1].forEach(k => {
+          if (!F.some(x => x[k])) return;
+          const fila = [];
+          F.forEach((x, i) => {
+            if (i) fila.push(null);                   // una columna de aire entre firmas
+            fila.push(cel(x[k] || '', k ? EST.ctrN : EST.firma, tr[i]));
+          });
+          h.fila(fila);
+        });
+      }
+      if (pie()) { h.blanco(); pie().split(SALTO).forEach(l => h.fila([cel(l, EST.nota, nc)])); }
+      return h;
+    });
+    const c = D.color.slice(1).toUpperCase();
+    return XLSX.libro(hojas, D.color === '#000000'
+      ? { titulo: '000000', fondo: 'E6E6E6', letra: '000000', grupo: 'D0D0D0' }
+      : { titulo: c, fondo: c, letra: letraSobre(D.color).slice(1).toUpperCase(), grupo: c });
+  }
+  /** Cuántas columnas ocupa cada firma, parecidas en ancho, con una libre
+      entre una y otra. Nunca menos de una columna por firma. */
+  function repartir(anchos, k) {
+    const out = [], total = anchos.reduce((a, b) => a + b, 0);
+    let i = 0;
+    for (let f = 0; f < k; f++) {
+      const quedan = k - f - 1, tope = Math.max(i + 1, anchos.length - quedan * 2);
+      let ancho = 0, n = 0;
+      while (i < tope && (n === 0 || f === k - 1 || ancho < total / k * 0.8)) { ancho += anchos[i] || 0; i++; n++; }
+      out.push(n); i++;
+    }
+    return out;
+  }
+
   const excelPresupuesto = () => excelLibro();
   const nombresHojas = () => HOJAS.map(h => h[0]);
 
@@ -1341,6 +1925,7 @@ const REP = (() => {
   return {
     b1, b2, b3, insumos, computos, resumen, crono, parametros, directos, indirectos,
     excelPresupuesto, excelLibro, nombresHojas, excelComparacion,
-    csvInsumos, descargar, literal, esc, abrir, membrete, MEMBRETE_DEF
+    csvInsumos, descargar, literal, esc, abrir, membrete, MEMBRETE_DEF,
+    pie, diseno, usarPlantilla, misPlantillas, registrarCambio, sincronizar, alPedirCuenta, excelVestido
   };
 })();
