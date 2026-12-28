@@ -135,9 +135,10 @@ más restringido que existe para esta función, y conviene ser explícito sobre 
     Google Drive. Ni documentos, ni fotos, ni carpetas ajenas a la aplicación.</li>
   <li>Los archivos que guarda ahí <strong>no pasan por ningún servidor nuestro</strong>: van
     de su navegador directamente a Google.</li>
-  <li>El permiso de acceso <strong>dura una hora</strong>, vive únicamente en la memoria de
-    la pestaña y <strong>no se guarda</strong> en su equipo ni en ningún servidor. Cuando
-    vence, se vuelve a pedir.</li>
+  <li>El permiso de acceso se renueva solo para que no tenga que conectarse cada hora. Lo que
+    permite renovarlo <strong>se guarda únicamente en su navegador</strong>; nuestro servidor
+    interviene en la renovación, pero no lo almacena. Se borra al salir de su cuenta en OpenBOQ, y
+    puede revocarlo desde su cuenta de Google.</li>
 </ul>
 <div class="destacado">
   <p>El uso y la transferencia por parte de OpenBOQ de la información recibida de las API de
